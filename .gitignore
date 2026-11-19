@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+publish/
+dist/
+installer/payload.zip
+
+# Editors / local
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Backups
+*.bak

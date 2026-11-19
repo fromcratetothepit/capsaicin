@@ -1,0 +1,44 @@
+<Window x:Class="StrugglzMedia.JellyfinDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Connect Jellyfin Media Server" Height="395" Width="490"
+        WindowStartupLocation="CenterOwner"
+        Background="#0B1015" Foreground="#EAF1F6"
+        FontFamily="Segoe UI Variable Display, Segoe UI"
+        ResizeMode="NoResize" UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary Source="PremiumTheme.xaml"/>
+    </Window.Resources>
+    <Border Margin="14" Background="{StaticResource Panel}" BorderBrush="{StaticResource Stroke}" BorderThickness="1.2" CornerRadius="11" Padding="18">
+        <StackPanel>
+            <TextBlock Text="CONNECT JELLYFIN SERVER" FontSize="11" FontWeight="Bold" Foreground="{StaticResource Accent}"/>
+            <TextBlock Text="Jellyfin Server URL (e.g. http://192.168.4.32:8096 or http://localhost:8096)" FontWeight="SemiBold" FontSize="12" Margin="0,8,0,4"/>
+            <TextBox x:Name="Server" Text="http://192.168.4.32:8096" Padding="8,6"/>
+
+            <TextBlock Text="Option A — Jellyfin API Key (Dashboard → Advanced → API Keys)" FontWeight="SemiBold" FontSize="12" Margin="0,12,0,4"/>
+            <TextBox x:Name="KeyBox" Padding="8,6" FontFamily="Cascadia Mono, Consolas"
+                     ToolTip="Paste your 32-character Jellyfin API Key here (spaces are trimmed automatically)"/>
+
+            <TextBlock Text="Option B — Or Sign In with Jellyfin Username &amp; Password" FontWeight="SemiBold" FontSize="12" Foreground="#B8C7D4" Margin="0,12,0,4"/>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Username" FontSize="10.5" Foreground="{StaticResource Muted}" Margin="0,0,0,2"/>
+                    <TextBox x:Name="UsernameBox" Padding="8,5"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2">
+                    <TextBlock Text="Password" FontSize="10.5" Foreground="{StaticResource Muted}" Margin="0,0,0,2"/>
+                    <PasswordBox x:Name="UserPasswordBox" Padding="8,5" Background="#141E27" Foreground="#EAF1F6" BorderBrush="#2D8AB4C8" CaretBrush="#5CE1C6"/>
+                </StackPanel>
+            </Grid>
+
+            <Button Content="Connect to Jellyfin →" Padding="12,8" Margin="0,16,0,0" Click="Connect_Click"/>
+            <TextBlock Text="Tip: You can paste either a Dashboard API Key OR your normal Jellyfin username &amp; password."
+                       FontSize="10.5" Foreground="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+    </Border>
+</Window>

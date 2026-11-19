@@ -1,0 +1,156 @@
+using System.ComponentModel;
+using System.IO;
+using System.Text.RegularExpressions;
+
+namespace StrugglzMedia;
+
+public sealed record MediaEntry : INotifyPropertyChanged
+{
+    private static readonly Regex NumberPrefix = new(@"^(?:[\(\[]?(?<number>\d{1,3})[\)\]]?(?:\s*[._-]+\s*|\s+))+", RegexOptions.Compiled);
+    private static readonly Regex PureTrackNumber = new(@"^[\(\[]?\d{1,3}[\)\]]?$", RegexOptions.Compiled);
+    private static readonly Regex TrailingExtensions = new(@"\.(flac|mp3|wav|ogg|m4a|aac|mp4|mkv|avi|mov|webm)+$", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private bool isPlaying;
+    private bool isLiked;
+
+    public string Title { get; }
+    public string Source { get; }
+    public bool IsRemote { get; }
+    public string Extension { get; }
+    public string FolderAlbum { get; }
+    public string FolderArtist { get; }
+
+    public MediaEntry(string title, string source, bool isRemote = false)
+    {
+        Title = title;
+        Source = source;
+        IsRemote = isRemote;
+        Extension = isRemote ? "" : Path.GetExtension(source).ToLowerInvariant();
+
+        if (!isRemote)
+        {
+            var albumDir = Path.GetDirectoryName(source);
+            FolderAlbum = albumDir is not null ? Path.GetFileName(albumDir) : "";
+            var artistDir = albumDir is not null ? Path.GetDirectoryName(albumDir) : null;
+            FolderArtist = artistDir is not null ? Path.GetFileName(artistDir) : "";
+        }
+        else
+        {
+            FolderAlbum = "";
+            FolderArtist = "";
+        }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public bool IsPlaying
+    {
+        get => isPlaying;
+        internal set
+        {
+            if (isPlaying == value) return;
+            isPlaying = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsPlaying)));
+        }
+    }
+
+    public bool IsLiked
+    {
+        get => isLiked;
+        internal set
+        {
+            if (isLiked == value) return;
+            isLiked = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsLiked)));
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LikeIcon)));
+        }
+    }
+
+    public string LikeIcon => isLiked ? "♥" : "♡";
+
+    private string CleanName
+    {
+        get
+        {
+            if (IsRemote) return Title;
+            var name = Path.GetFileNameWithoutExtension(Title);
+            name = TrailingExtensions.Replace(name, "");
+            return name.TrimStart('.', '_').Trim();
+        }
+    }
+
+    private string WithoutNumber => IsRemote ? Title : NumberPrefix.Replace(CleanName, "", 1).Trim();
+    private int ArtistSeparator => IsRemote ? -1 : WithoutNumber.IndexOf(" - ", StringComparison.Ordinal);
+
+    public string TrackNumber
+    {
+        get
+        {
+            if (IsRemote) return "";
+            var match = NumberPrefix.Match(CleanName);
+            if (!match.Success) return "";
+            return int.TryParse(match.Groups["number"].Value, out int n) ? n.ToString("00") : match.Groups["number"].Value;
+        }
+    }
+
+    public int TrackSortNumber => int.TryParse(TrackNumber, out int n) ? n : int.MaxValue;
+
+    public string DisplayTitle => ArtistSeparator < 0 ? WithoutNumber : WithoutNumber[(ArtistSeparator + 3)..].Trim();
+
+    public string DisplayArtist
+    {
+        get
+        {
+            if (ArtistSeparator >= 0)
+            {
+                string candidate = WithoutNumber[..ArtistSeparator].Trim();
+                if (!PureTrackNumber.IsMatch(candidate))
+                    return candidate;
+            }
+            return string.IsNullOrWhiteSpace(FolderArtist) || PureTrackNumber.IsMatch(FolderArtist)
+                ? FolderAlbum
+                : FolderArtist;
+        }
+    }
+
+    public string LibraryRowText => string.IsNullOrEmpty(TrackNumber)
+        ? DisplayTitle
+        : $"{TrackNumber}. {DisplayTitle}";
+
+    public override string ToString() => LibraryRowText;
+
+    public static bool IsValidMediaFile(string path, HashSet<string> allowedExtensions)
+    {
+        var fileName = Path.GetFileName(path);
+        if (string.IsNullOrWhiteSpace(fileName)) return false;
+
+        if (fileName.StartsWith('.') || fileName.StartsWith("._", StringComparison.Ordinal) || fileName.StartsWith("~$", StringComparison.Ordinal))
+            return false;
+
+        var ext = Path.GetExtension(fileName);
+        if (!allowedExtensions.Contains(ext)) return false;
+
+        var stem = Path.GetFileNameWithoutExtension(fileName).Trim('.', '_', ' ');
+        if (stem.Length == 0) return false;
+
+        var directory = Path.GetDirectoryName(path);
+        while (!string.IsNullOrEmpty(directory))
+        {
+            var segment = Path.GetFileName(directory);
+            if (!string.IsNullOrEmpty(segment))
+            {
+                if (segment.StartsWith('.') ||
+                    segment.Equals("$RECYCLE.BIN", StringComparison.OrdinalIgnoreCase) ||
+                    segment.Equals("System Volume Information", StringComparison.OrdinalIgnoreCase) ||
+                    segment.Equals("__MACOSX", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+            }
+            var parent = Path.GetDirectoryName(directory);
+            if (parent == directory) break;
+            directory = parent;
+        }
+
+        return true;
+    }
+}
