@@ -4,7 +4,10 @@ using NAudio.Wave;
 
 namespace StrugglzMedia;
 
-public sealed record AudioDeviceOption(string Id, string Name);
+public sealed record AudioDeviceOption(string Id, string Name)
+{
+    public override string ToString() => Name; // shown in the device dropdown
+}
 
 public sealed record SignalPathInfo(
     string TierName,
