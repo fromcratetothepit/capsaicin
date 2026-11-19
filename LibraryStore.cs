@@ -24,6 +24,7 @@ public sealed class SavedLibraryState
     public bool AutoLevelEnabled { get; set; } = true;
     public bool ExclusiveMode { get; set; }
     public string OutputDeviceId { get; set; } = "";
+    public bool AutoCheckUpdates { get; set; } = true;
 }
 
 public sealed class PlaylistGroup

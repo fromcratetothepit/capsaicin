@@ -17,7 +17,66 @@
         <ResourceDictionary Source="PremiumTheme.xaml"/>
     </Window.Resources>
 
-    <Grid Margin="14,10,14,14">
+    <DockPanel>
+    <!-- Classic menu bar. Hidden together with the header in Mini-Player / Theater mode. -->
+    <Menu x:Name="MainMenu" DockPanel.Dock="Top" Margin="10,4,10,0"
+          Visibility="{Binding Visibility, ElementName=TopHeaderBar}">
+        <MenuItem Header="_File">
+            <MenuItem Header="_Open Media File…" InputGestureText="Ctrl+O" Click="OpenFile_Click"/>
+            <MenuItem Header="_Add Music / Video Folder…" Click="Folder_Click"/>
+            <MenuItem Header="Open _Stream / Radio URL…" Click="ToggleStreamUrlBar_Click"/>
+            <MenuItem Header="Connect _Jellyfin Server…" Click="Jellyfin_Click"/>
+            <Separator/>
+            <MenuItem Header="_Rip Audio CD…" Click="OpenCdRipper_Click"/>
+            <MenuItem Header="Export Current Track to _Car USB…" Click="ExportCurrentTrackCarUsb_Click"/>
+            <Separator/>
+            <MenuItem Header="E_xit" InputGestureText="Alt+F4" Click="MenuExit_Click"/>
+        </MenuItem>
+        <MenuItem Header="_Edit">
+            <MenuItem Header="Edit Track _Tags…" Click="OpenTagEditor_Click"/>
+            <MenuItem Header="_Find in Library" InputGestureText="Ctrl+F" Click="MenuFind_Click"/>
+            <Separator/>
+            <MenuItem Header="_Reset Library…" Click="ClearLibrary_Click"/>
+            <Separator/>
+            <MenuItem Header="_Preferences…" InputGestureText="Ctrl+," Click="MenuPreferences_Click"/>
+        </MenuItem>
+        <MenuItem Header="_View">
+            <MenuItem Header="_Now Playing" Click="CloseAlbumBrowser_Click"/>
+            <MenuItem Header="_Album Covers" Click="TabAlbums_Click"/>
+            <MenuItem Header="A_rtists" Click="TabArtists_Click"/>
+            <MenuItem Header="_Playlists" Click="TabPlaylists_Click"/>
+            <Separator/>
+            <MenuItem Header="_Signal Path &amp; Output" Click="ToggleSignalPath_Click"/>
+            <MenuItem Header="_Liner Notes &amp; Lyrics" Click="ToggleDetails_Click"/>
+            <MenuItem Header="Phone _Remote" Click="TogglePhoneRemote_Click"/>
+            <Separator/>
+            <MenuItem Header="_Mini-Player" Click="ToggleMiniPlayer_Click"/>
+            <MenuItem Header="_Theater Mode" InputGestureText="F11" Click="ToggleFullscreenVideo_Click"/>
+            <Separator/>
+            <MenuItem x:Name="ThemeMenu" Header="T_heme"/>
+        </MenuItem>
+        <MenuItem Header="_Playback" SubmenuOpened="PlaybackMenu_Opened">
+            <MenuItem Header="_Play / Pause" InputGestureText="Space" Click="PlayPause_Click"/>
+            <MenuItem Header="_Stop" Click="Stop_Click"/>
+            <MenuItem Header="_Next Track" Click="Next_Click"/>
+            <MenuItem Header="P_revious Track" Click="Previous_Click"/>
+            <MenuItem x:Name="ShuffleMenuItem" Header="Sh_uffle" Click="Shuffle_Click"/>
+            <MenuItem Header="Sleep _Timer (cycle)" Click="CycleSleepTimer_Click"/>
+            <Separator/>
+            <MenuItem x:Name="ExclusiveMenuItem" Header="WASAPI _Exclusive (Bit-Perfect)" Click="MenuExclusive_Click"/>
+            <MenuItem x:Name="BypassMenuItem" Header="_Bypass All DSP" Click="MenuBypass_Click"/>
+        </MenuItem>
+        <MenuItem Header="_Help">
+            <MenuItem Header="Check for _Updates…" Click="CheckForUpdate_Click"/>
+            <MenuItem Header="_Release Notes" Click="MenuReleaseNotes_Click"/>
+            <MenuItem Header="Capsaicin on _GitHub" Click="MenuGitHub_Click"/>
+            <MenuItem Header="Report a _Problem…" Click="MenuReportProblem_Click"/>
+            <Separator/>
+            <MenuItem Header="_About Capsaicin" Click="MenuAbout_Click"/>
+        </MenuItem>
+    </Menu>
+
+    <Grid Margin="14,6,14,14">
         <Grid.RowDefinitions>
             <RowDefinition x:Name="TopHeaderRow" Height="46"/>
             <RowDefinition x:Name="MainBodyRow" Height="*"/>
@@ -1030,4 +1089,5 @@
             </Grid>
         </Border>
     </Grid>
+    </DockPanel>
 </Window>

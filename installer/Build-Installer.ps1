@@ -44,6 +44,14 @@ if (-not (Test-Path (Join-Path $publishDir "Capsaicin.exe"))) {
 $appIcon = Join-Path $projectRoot "CapsaicinIcon.ico"
 if (Test-Path $appIcon) { Copy-Item -Path $appIcon -Destination $iconPath -Force }
 
+# 2. Version (from Capsaicin.csproj <Version>) and a unique build id, so Check Update can tell builds apart
+[xml]$proj = Get-Content (Join-Path $projectRoot "Capsaicin.csproj")
+$version = ($proj.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ } | Select-Object -First 1)
+if (-not $version) { throw "No <Version> found in Capsaicin.csproj" }
+$buildId = [guid]::NewGuid().ToString()
+Set-Content -Path (Join-Path $publishDir "build-id.txt") -Value $buildId -Encoding ASCII
+Write-Host "Building Capsaicin v$version (build $buildId)"
+
 Write-Host "Packing self-contained application into payload.zip..."
 if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -54,13 +62,21 @@ $csc = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $wpfRef1 = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.IO.Compression.dll"
 $wpfRef2 = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\System.IO.Compression.FileSystem.dll"
 
+# The installer reports the same version as the app
+$setupSource = Get-Content $setupCs -Raw
+$setupSource = $setupSource -replace 'public const string Version = "[^"]*";', ('public const string Version = "' + $version + '";')
+$setupSource = $setupSource -replace 'AssemblyVersion\("[^"]*"\)', ('AssemblyVersion("' + $version + '.0")')
+$setupSource = $setupSource -replace 'AssemblyFileVersion\("[^"]*"\)', ('AssemblyFileVersion("' + $version + '.0")')
+$setupCsVersioned = Join-Path $env:TEMP "CapsaicinSetupProgram.cs"
+Set-Content -Path $setupCsVersioned -Value $setupSource -Encoding UTF8
+
 & $csc /nologo /target:winexe /optimize+ `
     "/out:$setupExe" `
     "/win32icon:$iconPath" `
     "/r:$wpfRef1" `
     "/r:$wpfRef2" `
     "/resource:$payloadZip,payload.zip" `
-    $setupCs
+    $setupCsVersioned
 
 if ($LASTEXITCODE -ne 0) {
     throw "csc.exe failed with exit code $LASTEXITCODE"
@@ -71,5 +87,9 @@ Remove-Item $payloadZip -Force
 # The same exe doubles as the uninstaller when its file name starts with "Uninstall"
 Copy-Item -Path $setupExe -Destination (Join-Path $distDir "Uninstall-Capsaicin.exe") -Force
 
+# Lets the app on this PC recognise a fresh local build that hasn't been installed yet
+Set-Content -Path (Join-Path $distDir "Capsaicin-Setup.build-id.txt") -Value $buildId -Encoding ASCII
+
 $sizeMB = [math]::Round((Get-Item $setupExe).Length / 1MB, 2)
-Write-Host "Successfully built self-contained installer ($sizeMB MB): $setupExe"
+Write-Host "Successfully built Capsaicin v$version installer ($sizeMB MB): $setupExe"
+Write-Host "To publish: GitHub > Releases > Draft a new release > tag v$version > attach dist\Capsaicin-Setup.exe"

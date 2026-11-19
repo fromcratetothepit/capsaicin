@@ -337,8 +337,18 @@ internal sealed class AudioEqualizerEngine : IDisposable
     }
 
     /// <summary>Opens the output: tries WASAPI Exclusive first when enabled, otherwise (or on failure) WASAPI Shared.</summary>
+    private readonly MeterTapSampleProvider.MeterLevels meter = new();
+
+    /// <summary>
+    /// Live levels of what Capsaicin is playing, measured inside the app (read-only tap, never changes the audio).
+    /// Used by the visualizer because WASAPI Exclusive output can't be heard by Windows loopback capture.
+    /// </summary>
+    public (float Loudness, float Low, float Mid, float High) MeterLevels =>
+        (meter.Loudness, meter.Low, meter.Mid, meter.High);
+
     private void StartOutput(ISampleProvider source, bool hookPlaybackStopped)
     {
+        source = new MeterTapSampleProvider(source, meter);
         exclusiveActive = false;
         ExclusiveFallbackReason = "";
         outputFormatText = "";
@@ -755,5 +765,66 @@ internal sealed class ExclusivePcmProvider : IWaveProvider
             }
         }
         return samplesRead * bytesPerSample;
+    }
+}
+
+/// <summary>
+/// Pass-through sample provider that measures loudness and three rough bands for the visualizer.
+/// It only reads the samples; the buffer handed to the output is never modified.
+/// </summary>
+internal sealed class MeterTapSampleProvider : ISampleProvider
+{
+    internal sealed class MeterLevels
+    {
+        public volatile float Loudness;
+        public volatile float Low;
+        public volatile float Mid;
+        public volatile float High;
+    }
+
+    private readonly ISampleProvider source;
+    private readonly MeterLevels levels;
+    private double lowPass;
+    private double prev;
+
+    public MeterTapSampleProvider(ISampleProvider source, MeterLevels levels)
+    {
+        this.source = source;
+        this.levels = levels;
+    }
+
+    public WaveFormat WaveFormat => source.WaveFormat;
+
+    public int Read(float[] buffer, int offset, int count)
+    {
+        int read = source.Read(buffer, offset, count);
+        if (read <= 0) return read;
+
+        // Same measurement the loopback visualizer used: first channel of each frame.
+        int step = Math.Max(1, source.WaveFormat.Channels);
+        double sum = 0, low = 0, mid = 0, high = 0;
+        int n = 0;
+        for (int i = offset; i < offset + read; i += step)
+        {
+            double sample = buffer[i];
+            sum += sample * sample;
+            lowPass = lowPass * 0.88 + sample * 0.12;
+            double diff = sample - prev;
+            double bandMid = sample - lowPass;
+            low += lowPass * lowPass;
+            mid += bandMid * bandMid;
+            high += diff * diff;
+            prev = sample;
+            n++;
+        }
+
+        if (n > 0)
+        {
+            levels.Loudness = (float)Math.Clamp(Math.Sqrt(sum / n) * 5.2, 0, 1);
+            levels.Low = (float)Math.Clamp(Math.Sqrt(low / n) * 6.5, 0, 1);
+            levels.Mid = (float)Math.Clamp(Math.Sqrt(mid / n) * 5.5, 0, 1);
+            levels.High = (float)Math.Clamp(Math.Sqrt(high / n) * 7.5, 0, 1);
+        }
+        return read;
     }
 }

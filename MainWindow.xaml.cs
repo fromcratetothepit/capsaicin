@@ -235,6 +235,7 @@ public partial class MainWindow : Window
     private DateTime? sleepStopAtUtc;
 
     private WasapiLoopbackCapture? capture;
+    private volatile bool meterFromEngine;
     private volatile float loudness;
     private int currentIndex = -1;
     private bool closed;
@@ -263,6 +264,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeMenu();
         eqEngine.SetGains(currentEqGains);
         eqEngine.PlaybackEnded += (_, _) =>
         {
@@ -297,8 +299,8 @@ public partial class MainWindow : Window
         SourceInitialized += (_, _) => HookMediaKeys();
         Loaded += async (_, _) =>
         {
-            RefreshUpdateButtonBadge();
             await RestoreSavedLibraryAsync();
+            RefreshUpdateButtonBadge(); // after settings load, so "check automatically" is respected
             _ = ScanNetworkDevicesAsync();
         };
         Closed += (_, _) =>
@@ -859,6 +861,12 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (HandleMenuShortcut(e))
+        {
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape && isFullscreenVideo)
         {
             SetFullscreenVideo(false);
@@ -1121,106 +1129,128 @@ public partial class MainWindow : Window
         catch { }
     }
 
-    private static readonly string[] CandidateUpdateInstallers =
-    [
-        @"C:\Projects\Strugglz Media\StrugglzMediaFoundation\dist\Capsaicin-Setup.exe"
-    ];
-
     private int updateCheckTickCounter;
     private int playGeneration;
     private double savedSidebarWidth = 278;
     private bool isSeekDragging;
 
-    private (string? InstallerPath, DateTime InstallerTimeUtc, DateTime RunningTimeUtc, bool IsNewerAvailable) GetUpdateStatus()
-    {
-        string runningDll = Path.Combine(AppContext.BaseDirectory, "Capsaicin.dll");
-        if (!File.Exists(runningDll))
-            runningDll = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Capsaicin.exe");
+    // ---------------- Updates: GitHub Releases (+ local dev builds on this PC) ----------------
 
-        DateTime runningUtc = File.Exists(runningDll) ? File.GetLastWriteTimeUtc(runningDll) : DateTime.MinValue;
+    private ReleaseInfo? latestRelease;
+    private DateTime nextGitHubCheckUtc = DateTime.MinValue;
+    private bool updateBusy;
 
-        string? bestInstaller = CandidateUpdateInstallers.FirstOrDefault(File.Exists);
-        if (bestInstaller is null)
-            return (null, DateTime.MinValue, runningUtc, false);
-
-        DateTime installerUtc = File.GetLastWriteTimeUtc(bestInstaller);
-        bool newer = installerUtc > runningUtc.AddSeconds(20);
-        return (bestInstaller, installerUtc, runningUtc, newer);
-    }
-
+    /// <summary>Called on startup and every ~10 seconds. Checks GitHub at most every 6 hours.</summary>
     private void RefreshUpdateButtonBadge()
     {
+        if (updateBusy) return;
+
+        if (autoCheckUpdates && DateTime.UtcNow >= nextGitHubCheckUtc)
+        {
+            nextGitHubCheckUtc = DateTime.UtcNow.AddHours(6);
+            _ = Task.Run(async () =>
+            {
+                var release = await UpdateService.GetLatestReleaseAsync();
+                await Dispatcher.InvokeAsync(() =>
+                {
+                    latestRelease = release ?? latestRelease;
+                    ShowUpdateBadge();
+                });
+            });
+        }
+        ShowUpdateBadge();
+    }
+
+    private void ShowUpdateBadge()
+    {
+        if (updateBusy) return;
         try
         {
-            var status = GetUpdateStatus();
-            if (status.IsNewerAvailable)
-            {
-                CheckUpdateText.Text = "🔥 Update Ready!";
-                CheckUpdateText.Foreground = (Brush)FindResource("AccentWarm");
-            }
-            else
-            {
-                CheckUpdateText.Text = "🔄 Check Update";
-                CheckUpdateText.Foreground = new SolidColorBrush(Color.FromRgb(234, 241, 246));
-            }
+            bool available = UpdateService.IsNewer(latestRelease) || UpdateService.FindUninstalledLocalBuild() is not null;
+            CheckUpdateText.Text = available ? "🔥 Update Ready!" : "🔄 Check Update";
+            CheckUpdateText.Foreground = available
+                ? (Brush)FindResource("AccentWarm")
+                : new SolidColorBrush(Color.FromRgb(234, 241, 246));
+            CheckUpdateButton.ToolTip = $"Capsaicin v{UpdateService.CurrentVersionText} · Updates from {UpdateService.ReleasesPage}";
         }
         catch { }
     }
 
-    private void CheckForUpdate_Click(object sender, RoutedEventArgs e)
+    private async void CheckForUpdate_Click(object sender, RoutedEventArgs e)
     {
-        var status = GetUpdateStatus();
-        if (status.InstallerPath is null)
-        {
-            MessageBox.Show(
-                this,
-                "You are running the latest Capsaicin.\nNo update package was found.",
-                "Capsaicin Quick Updater",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-            return;
-        }
-
-        string runningLocal = status.RunningTimeUtc.ToLocalTime().ToString("MMM d, yyyy h:mm:ss tt");
-        string latestLocal = status.InstallerTimeUtc.ToLocalTime().ToString("MMM d, yyyy h:mm:ss tt");
-
-        string prompt = status.IsNewerAvailable
-            ? $"🔥 A new Capsaicin update is ready!\n\n" +
-              $"• Current running build:  {runningLocal}\n" +
-              $"• New available build:    {latestLocal}\n\n" +
-              $"Apply this update now and restart Capsaicin automatically? (Your library, liked songs & settings are preserved)"
-            : $"✓ You are running the latest build ({runningLocal}).\n\n" +
-              $"Latest installer build: {latestLocal}\n\n" +
-              $"Would you like to re-apply / refresh from the latest installer anyway?";
-
-        var answer = MessageBox.Show(
-            this,
-            prompt,
-            "Capsaicin 1-Click Quick Updater",
-            MessageBoxButton.YesNo,
-            status.IsNewerAvailable ? MessageBoxImage.Information : MessageBoxImage.Question);
-
-        if (answer != MessageBoxResult.Yes) return;
+        if (updateBusy) return;
+        updateBusy = true;
+        CheckUpdateText.Text = "Checking…";
+        string current = UpdateService.CurrentVersionText;
 
         try
         {
-            SaveCurrentResumePosition();
-            SaveLibraryStateInBackground();
-            string targetDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+            var release = await UpdateService.GetLatestReleaseAsync();
+            if (release is not null) latestRelease = release;
+            nextGitHubCheckUtc = DateTime.UtcNow.AddHours(6);
 
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            // 1. A newer public release on GitHub
+            if (UpdateService.IsNewer(release))
             {
-                FileName = status.InstallerPath,
-                Arguments = $"--silent-update \"{targetDir}\"",
-                UseShellExecute = true
-            });
+                string notes = (release!.Notes ?? "").Trim();
+                if (notes.Length > 700) notes = notes[..700] + "…";
+                string prompt = $"Capsaicin v{release.Version.ToString(3)} is available. You have v{current}.\n\n" +
+                                (notes.Length > 0 ? notes + "\n\n" : "") +
+                                "Download and install it now? Capsaicin will restart. Your library, liked songs and settings are kept.";
+                if (MessageBox.Show(this, prompt, "Capsaicin Update", MessageBoxButton.YesNo, MessageBoxImage.Information) != MessageBoxResult.Yes)
+                    return;
 
-            Close();
+                var progress = new Progress<double>(p => CheckUpdateText.Text = $"Downloading {p * 100:0}%");
+                string installer = await UpdateService.DownloadInstallerAsync(release, progress);
+                LaunchInstallerAndExit(installer);
+                return;
+            }
+
+            // 2. Developer PC: a freshly built installer in dist\ that isn't installed yet
+            string? localBuild = UpdateService.FindUninstalledLocalBuild();
+            if (localBuild is not null)
+            {
+                string when = File.GetLastWriteTime(localBuild).ToString("MMM d, h:mm tt");
+                if (MessageBox.Show(this,
+                        $"A new local build is ready (built {when}).\n\nInstall it now? Capsaicin will restart.",
+                        "Capsaicin Update", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                {
+                    LaunchInstallerAndExit(localBuild);
+                }
+                return;
+            }
+
+            // 3. Nothing new
+            string message = release is null
+                ? $"You're running Capsaicin v{current}.\n\nCouldn't reach GitHub to check for updates, or no release has been published yet."
+                : $"You're up to date. Capsaicin v{current} is the latest version.";
+            MessageBox.Show(this, message, "Capsaicin Update", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Could not launch updater: " + ex.Message, "Capsaicin Quick Updater", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "The update couldn't be completed:\n\n" + ex.Message, "Capsaicin Update", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
+        finally
+        {
+            updateBusy = false;
+            ShowUpdateBadge();
+        }
+    }
+
+    private void LaunchInstallerAndExit(string installerPath)
+    {
+        SaveCurrentResumePosition();
+        SaveLibraryStateInBackground();
+        string targetDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
+
+        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = installerPath,
+            Arguments = $"--silent-update \"{targetDir}\"",
+            UseShellExecute = true
+        });
+
+        Close();
     }
 
     private void ToggleMiniPlayer_Click(object sender, RoutedEventArgs e)
@@ -1650,9 +1680,10 @@ public partial class MainWindow : Window
         SignalDspText.Text = info.DspStage;
         SignalOutputText.Text = info.OutputStage;
 
+        bool exclusiveShown = eqEngine.IsExclusiveActive || (eqEngine.ExclusiveMode && !usingEqEngine);
         SignalHeaderText.Text = info.IsBitPerfect
             ? "Play On: This PC (Bit-Perfect) ▾"
-            : eqEngine.IsExclusiveActive
+            : exclusiveShown
                 ? "Play On: This PC (Exclusive) ▾"
                 : "Play On: This PC (Shared) ▾";
         HeroSignalText.Text = info.IsBitPerfect
@@ -1703,6 +1734,7 @@ public partial class MainWindow : Window
         eqEngine.TubeWarmthEnabled = state.TubeWarmthEnabled;
         eqEngine.CrossfeedEnabled = state.CrossfeedEnabled;
         eqEngine.AutoLevelEnabled = state.AutoLevelEnabled;
+        autoCheckUpdates = state.AutoCheckUpdates;
         isRestoringOutputSettings = true; // don't save a half-loaded library while restoring these
         eqEngine.ExclusiveMode = state.ExclusiveMode;
         ExclusiveModeCheck.IsChecked = state.ExclusiveMode;
@@ -1714,6 +1746,7 @@ public partial class MainWindow : Window
             DacDeviceCombo.SelectedValue = state.OutputDeviceId;
         }
         isRestoringOutputSettings = false;
+        UpdateSignalPathUi();
         TubeWarmthCheck.IsChecked = state.TubeWarmthEnabled;
         CrossfeedCheck.IsChecked = state.CrossfeedEnabled;
         AutoLevelCheck.IsChecked = state.AutoLevelEnabled;
@@ -1808,6 +1841,7 @@ public partial class MainWindow : Window
             CrossfeedEnabled = eqEngine.CrossfeedEnabled,
             AutoLevelEnabled = eqEngine.AutoLevelEnabled,
             ExclusiveMode = eqEngine.ExclusiveMode,
+            AutoCheckUpdates = autoCheckUpdates,
             OutputDeviceId = eqEngine.SelectedDeviceId ?? ""
         };
         _ = LibraryStore.SaveAsync(state);
@@ -2186,7 +2220,7 @@ public partial class MainWindow : Window
                             ProcessSample(BitConverter.ToInt16(e.Buffer, i) / 32768.0);
                     }
 
-                    if (n > 0)
+                    if (n > 0 && !meterFromEngine) // engine meter takes over while Capsaicin's own audio engine is playing
                     {
                         loudness = (float)Math.Clamp(Math.Sqrt(sum / n) * 5.2, 0, 1);
                         bandLevels[0] = (float)Math.Clamp(Math.Sqrt(low / n) * 6.5, 0, 1);
@@ -2295,6 +2329,18 @@ public partial class MainWindow : Window
 
         PlayGlyph.Data = isPlaying ? PauseIcon : PlayIcon;
         PlayGlyph.Margin = isPlaying ? new Thickness(0) : new Thickness(2, 0, 0, 0);
+
+        // Local audio engine (incl. WASAPI Exclusive, which loopback capture can't hear): meter it directly.
+        meterFromEngine = usingEqEngine && eqEngine.IsActive && !usingNetworkCast;
+        if (meterFromEngine)
+        {
+            var m = eqEngine.MeterLevels;
+            loudness = m.Loudness;
+            bandLevels[0] = m.Low;
+            bandLevels[1] = m.Mid;
+            bandLevels[2] = m.High;
+            bandLevels[3] = m.Loudness;
+        }
 
         var level = isPlaying ? Math.Max(loudness, usingNetworkCast ? 0.55f : 0.08f) : 0f;
         var now = DateTime.UtcNow;
