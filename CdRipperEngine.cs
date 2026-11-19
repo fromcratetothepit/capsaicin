@@ -5,7 +5,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public sealed class CdTrackItem : INotifyPropertyChanged
 {
@@ -295,8 +295,8 @@ internal static class CdRipperEngine
                 tagFile.Tag.Track = (uint)track.TrackNumber;
                 if (year > 0) tagFile.Tag.Year = year;
                 tagFile.Tag.Comment = verifySecondPass && bitPerfect
-                    ? $"Ripped Bit-for-Bit by Strugglz Media (CRC32: {crc1Hex})"
-                    : $"Ripped by Strugglz Media (CRC32: {crc1Hex})";
+                    ? $"Ripped Bit-for-Bit by Capsaicin (CRC32: {crc1Hex})"
+                    : $"Ripped by Capsaicin (CRC32: {crc1Hex})";
                 tagFile.Save();
             }
             catch { }
@@ -444,7 +444,7 @@ internal static class CdRipperEngine
         {
             var sb = new StringBuilder();
             sb.AppendLine("======================================================================");
-            sb.AppendLine("Strugglz Media — Bit-for-Bit Secure CD Ripper Verification Log");
+            sb.AppendLine("Capsaicin — Bit-for-Bit Secure CD Ripper Verification Log");
             sb.AppendLine("======================================================================");
             sb.AppendLine($"Rip Date      : {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
             sb.AppendLine($"Optical Drive : {driveLetter}");

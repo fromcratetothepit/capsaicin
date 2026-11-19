@@ -4,7 +4,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public sealed class JellyfinClient
 {

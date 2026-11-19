@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <AssemblyName>Capsaicin</AssemblyName>
+    <RootNamespace>Capsaicin</RootNamespace>
+    <Product>Capsaicin</Product>
+    <Version>0.3.0</Version>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>

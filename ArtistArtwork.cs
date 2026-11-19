@@ -5,19 +5,18 @@ using System.Text;
 using System.Text.Json;
 using System.Windows.Media.Imaging;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 /// <summary>
 /// Artist photos for the Artist Showcase grid.
 /// Looks the artist up on the free Deezer API (no key needed), caches the photo on disk in
-/// %LocalAppData%\StrugglzMedia\ArtistArt, and remembers misses so it never asks twice.
+/// %LocalAppData%\Capsaicin\ArtistArt, and remembers misses so it never asks twice.
 /// </summary>
 internal static class ArtistArtwork
 {
     private static readonly HttpClient Http = CreateClient();
     private static readonly SemaphoreSlim OnlineGate = new(3);
-    private static readonly string CacheDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "StrugglzMedia", "ArtistArt");
+    private static readonly string CacheDir = Path.Combine(AppPaths.DataDirectory, "ArtistArt");
 
     private static HttpClient CreateClient()
     {

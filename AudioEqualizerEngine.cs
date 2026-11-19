@@ -2,7 +2,7 @@ using NAudio.CoreAudioApi;
 using NAudio.Dsp;
 using NAudio.Wave;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public sealed record AudioDeviceOption(string Id, string Name)
 {

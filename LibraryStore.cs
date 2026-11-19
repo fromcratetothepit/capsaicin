@@ -3,7 +3,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows.Media.Imaging;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public sealed class SavedLibraryState
 {
@@ -182,9 +182,7 @@ public sealed class ArtistGroup : INotifyPropertyChanged
 
 internal static class LibraryStore
 {
-    private static readonly string StoreDirectory = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "StrugglzMedia");
+    private static readonly string StoreDirectory = AppPaths.DataDirectory;
 
     private static readonly string StoreFilePath = Path.Combine(StoreDirectory, "library.json");
 

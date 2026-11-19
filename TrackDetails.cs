@@ -4,7 +4,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 internal sealed record ReleaseMatch(Guid Id, string Label, string Year = "", string Country = "", string Format = "");
 internal sealed record LyricLine(TimeSpan Time, string Text);
@@ -108,7 +108,7 @@ internal static class MusicBrainz
     private static readonly SemaphoreSlim SearchGate = new(1);
     private static DateTimeOffset nextSearch;
 
-    static MusicBrainz() => Client.DefaultRequestHeaders.UserAgent.ParseAdd("StrugglzMedia/0.2");
+    static MusicBrainz() => Client.DefaultRequestHeaders.UserAgent.ParseAdd("Capsaicin/0.2 (https://github.com/fromcratetothepit/capsaicin)");
 
     public static async Task<IReadOnlyList<ReleaseMatch>> SearchAsync(string album, string artist)
     {

@@ -12,16 +12,69 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Capsaicin Setup")]
 [assembly: AssemblyProduct("Capsaicin")]
-[assembly: AssemblyCompany("Capsaicin Media")]
-[assembly: AssemblyVersion("0.2.0.0")]
-[assembly: AssemblyFileVersion("0.2.0.0")]
+[assembly: AssemblyCompany("Capsaicin")]
+[assembly: AssemblyVersion("0.3.0.0")]
+[assembly: AssemblyFileVersion("0.3.0.0")]
 
-namespace StrugglzMediaSetup
+namespace CapsaicinSetup
 {
     internal static class Program
     {
         public const string AppName = "Capsaicin";
-        public const string ExeName = "StrugglzMedia.exe";
+        public const string ExeName = "Capsaicin.exe";
+        public const string Version = "0.3.0";
+
+        // Files left behind by builds released under the old "Strugglz Media" name.
+        private static readonly string[] LegacyAppFiles =
+        {
+            "StrugglzMedia.exe", "StrugglzMedia.dll", "StrugglzMedia.pdb",
+            "StrugglzMedia.deps.json", "StrugglzMedia.runtimeconfig.json",
+            "Uninstall-StrugglzMedia.exe"
+        };
+
+        /// <summary>
+        /// After installing the renamed Capsaicin.exe: removes the old StrugglzMedia.* program files and
+        /// re-points any existing Desktop / Start Menu shortcuts (and the Installed Apps icon) at Capsaicin.exe.
+        /// </summary>
+        public static void MigrateFromLegacyName(string targetDir)
+        {
+            foreach (string name in LegacyAppFiles)
+            {
+                try
+                {
+                    string legacyPath = Path.Combine(targetDir, name);
+                    if (File.Exists(legacyPath)) File.Delete(legacyPath);
+                }
+                catch { }
+            }
+
+            string exePath = Path.Combine(targetDir, ExeName);
+            if (!File.Exists(exePath)) return;
+
+            try
+            {
+                string desktopLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Capsaicin.lnk");
+                if (File.Exists(desktopLnk)) CreateShortcut(desktopLnk, exePath, targetDir, "Launch Capsaicin");
+
+                string startLnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.StartMenu), "Programs", "Capsaicin", "Capsaicin.lnk");
+                if (File.Exists(startLnk)) CreateShortcut(startLnk, exePath, targetDir, "Launch Capsaicin");
+            }
+            catch { }
+
+            try
+            {
+                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RegistrySubKey, writable: true))
+                {
+                    if (key != null)
+                    {
+                        key.SetValue("DisplayIcon", exePath);
+                        key.SetValue("DisplayVersion", Version);
+                        key.SetValue("Publisher", AppName);
+                    }
+                }
+            }
+            catch { }
+        }
         public const string UninstallExeName = "Uninstall-Capsaicin.exe";
         public const string RegistrySubKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\Capsaicin";
 
@@ -111,6 +164,8 @@ namespace StrugglzMediaSetup
                     }
                 }
 
+                MigrateFromLegacyName(targetDir);
+
                 string exePath = Path.Combine(targetDir, ExeName);
                 if (File.Exists(exePath))
                 {
@@ -132,14 +187,17 @@ namespace StrugglzMediaSetup
         {
             try
             {
-                foreach (var proc in Process.GetProcessesByName("StrugglzMedia"))
+                foreach (string processName in new[] { "Capsaicin", "StrugglzMedia" })
                 {
-                    try
+                    foreach (var proc in Process.GetProcessesByName(processName))
                     {
-                        proc.Kill();
-                        proc.WaitForExit(3000);
+                        try
+                        {
+                            proc.Kill();
+                            proc.WaitForExit(3000);
+                        }
+                        catch { }
                     }
-                    catch { }
                 }
             }
             catch { }
@@ -361,7 +419,7 @@ namespace StrugglzMediaSetup
         {
             using (var dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "Choose where to install Strugglz Media";
+                dialog.Description = "Choose where to install Capsaicin";
                 dialog.SelectedPath = pathBox.Text;
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
@@ -406,7 +464,7 @@ namespace StrugglzMediaSetup
 
             try
             {
-                statusLabel.Text = "Closing any running instances of Strugglz Media...";
+                statusLabel.Text = "Closing any running instances of Capsaicin...";
                 await Task.Run(() => Program.StopRunningInstances());
 
                 long totalBytesExtracted = 0;
@@ -460,8 +518,8 @@ namespace StrugglzMediaSetup
                         {
                             string mainExe = Path.Combine(targetDir, Program.ExeName);
                             key.SetValue("DisplayName", Program.AppName);
-                            key.SetValue("DisplayVersion", "0.2.0");
-                            key.SetValue("Publisher", "Strugglz Media");
+                            key.SetValue("DisplayVersion", Program.Version);
+                            key.SetValue("Publisher", Program.AppName);
                             key.SetValue("DisplayIcon", mainExe);
                             key.SetValue("InstallLocation", targetDir);
                             key.SetValue("UninstallString", "\"" + uninstallerPath + "\" --uninstall");
@@ -472,6 +530,8 @@ namespace StrugglzMediaSetup
                         }
                     }
                 });
+
+                await Task.Run(() => Program.MigrateFromLegacyName(targetDir));
 
                 installedExePath = Path.Combine(targetDir, Program.ExeName);
                 string installedUninstaller = Path.Combine(targetDir, Program.UninstallExeName);
@@ -703,10 +763,13 @@ namespace StrugglzMediaSetup
                 {
                     try
                     {
-                        string cacheDir = Path.Combine(
-                            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                            "StrugglzMedia");
-                        if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true);
+                        foreach (string dataFolder in new[] { "Capsaicin", "StrugglzMedia" })
+                        {
+                            string cacheDir = Path.Combine(
+                                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                dataFolder);
+                            if (Directory.Exists(cacheDir)) Directory.Delete(cacheDir, true);
+                        }
                     }
                     catch { }
                 }
@@ -725,8 +788,8 @@ namespace StrugglzMediaSetup
 
             progressBar.Value = 100;
             statusLabel.ForeColor = Color.FromArgb(92, 225, 198);
-            statusLabel.Text = "Strugglz Media has been uninstalled.";
-            MessageBox.Show(this, "Strugglz Media has been completely uninstalled from your computer.", Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            statusLabel.Text = "Capsaicin has been uninstalled.";
+            MessageBox.Show(this, "Capsaicin has been completely uninstalled from your computer.", Program.AppName, MessageBoxButtons.OK, MessageBoxIcon.Information);
 
             // Schedule removal of the install directory & self after process exit
             if (Directory.Exists(installDir))

@@ -7,7 +7,7 @@ using System.Security;
 using System.Text;
 using System.Xml.Linq;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public sealed record NetworkRenderer(
     string Id,
@@ -471,7 +471,7 @@ internal sealed class NetworkCastEngine : IDisposable
     {
         string safeTitle = SecurityElement.Escape(string.IsNullOrWhiteSpace(title) ? "Track" : title);
         string safeArtist = SecurityElement.Escape(string.IsNullOrWhiteSpace(artist) ? "Unknown Artist" : artist);
-        string safeAlbum = SecurityElement.Escape(string.IsNullOrWhiteSpace(album) ? "Strugglz Media" : album);
+        string safeAlbum = SecurityElement.Escape(string.IsNullOrWhiteSpace(album) ? "Capsaicin" : album);
         string safeMediaUrl = SecurityElement.Escape(mediaUrl);
         string artTag = hasCover ? $"<upnp:albumArtURI>{SecurityElement.Escape(coverUrl)}</upnp:albumArtURI>" : "";
 

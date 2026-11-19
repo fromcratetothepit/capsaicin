@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 /// <summary>
 /// Station artwork for internet radio:

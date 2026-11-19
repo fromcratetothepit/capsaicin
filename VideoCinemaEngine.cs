@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public sealed record SubtitleCue(TimeSpan Start, TimeSpan End, string Text);
 

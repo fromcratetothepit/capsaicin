@@ -1,6 +1,6 @@
 using System.Windows;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public partial class JellyfinDialog : Window
 {

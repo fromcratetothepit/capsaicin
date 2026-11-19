@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows.Media.Imaging;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 internal static class AlbumArtwork
 {
@@ -19,10 +19,7 @@ internal static class AlbumArtwork
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly SemaphoreSlim OnlineFetchGate = new(4);
 
-    private static readonly string DiskCacheDir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "StrugglzMedia",
-        "CoverCache");
+    private static readonly string DiskCacheDir = Path.Combine(AppPaths.DataDirectory, "CoverCache");
 
     // Regexes to clean folder names like "07. Adore (1998)", "1993 Thor Arise", "10 Years - Division (2008)", "1967-1970 [Disc 2]"
     private static readonly Regex LeadingYearOrNumber = new(@"^(?:(?:\d{4}\s*[-._]?\s*)|(?:\(?\d{1,3}\)?\s*[-._]+\s*))", RegexOptions.Compiled);

@@ -1,4 +1,4 @@
-<Window x:Class="StrugglzMedia.MainWindow"
+<Window x:Class="Capsaicin.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Capsaicin — Audiophile &amp; Cinema Media Center" Width="1280" Height="820"

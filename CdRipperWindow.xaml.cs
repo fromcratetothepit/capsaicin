@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Forms = System.Windows.Forms;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public partial class CdRipperWindow : Window
 {
@@ -32,7 +32,7 @@ public partial class CdRipperWindow : Window
         {
             OutputFolderBox.Text = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.MyMusic),
-                "Strugglz CD Rips");
+                "Capsaicin CD Rips");
         }
 
         PopulateDrives();
@@ -195,14 +195,14 @@ public partial class CdRipperWindow : Window
         var selectedTracks = tracks.Where(t => t.IsSelected).ToList();
         if (selectedTracks.Count == 0)
         {
-            MessageBox.Show(this, "Select at least one track to rip.", "Strugglz CD Ripper", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(this, "Select at least one track to rip.", "Capsaicin CD Ripper", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         string baseFolder = OutputFolderBox.Text.Trim();
         if (string.IsNullOrEmpty(baseFolder))
         {
-            MessageBox.Show(this, "Choose a destination folder first.", "Strugglz CD Ripper", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show(this, "Choose a destination folder first.", "Capsaicin CD Ripper", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -268,7 +268,7 @@ public partial class CdRipperWindow : Window
         catch (Exception ex)
         {
             RipStatusText.Text = "CD rip error: " + ex.Message;
-            MessageBox.Show(this, "Error while ripping CD:\n\n" + ex.Message, "Strugglz CD Ripper", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(this, "Error while ripping CD:\n\n" + ex.Message, "Capsaicin CD Ripper", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

@@ -1,58 +1,66 @@
-# Strugglz Media — Project Guide for Claude & AI Agents
+# Capsaicin: project guide for AI coding agents
 
 ## Overview
-**Strugglz Media** is a Windows 10/11 desktop media center built with **WPF (.NET 10, `net10.0-windows`, `win-x64`)**, **NAudio 2.2.1**, and **TagLibSharp 2.3.0**. It plays local FLAC, MP3, WAV, M4A, AAC, OGG, MP4, MKV, MOV, and streams from Jellyfin servers.
+**Capsaicin** is a Windows 10/11 desktop media center for people who care about sound quality. It's built with **WPF (.NET 10, `net10.0-windows`, `win-x64`, self-contained)**, **NAudio 2.2.1** and **TagLibSharp 2.3.0**. It plays local FLAC, WAV, MP3, M4A, AAC, OGG, MP4, MKV and MOV files, streams internet radio and Jellyfin, and casts to UPnP/DLNA renderers such as the WiiM Ultra.
+
+- Repository: https://github.com/fromcratetothepit/capsaicin
+- Namespace, assembly and exe name: `Capsaicin` (`Capsaicin.exe`).
+- User data: `%LocalAppData%\Capsaicin\`, which holds `library.json`, `CoverCache\` and `ArtistArt\`. `AppPaths.MigrateLegacyDataFolder()` moves the old `%LocalAppData%\StrugglzMedia` folder there on first run.
+- Install location: `%LocalAppData%\Programs\Capsaicin\`.
+
+The app was once called "Strugglz Media". That name only survives in migration code (`AppPaths.cs`, and `MigrateFromLegacyName` in `installer\SetupProgram.cs`), which keeps old installs working. Don't reintroduce it anywhere else.
 
 ---
 
-## Strict UI & Aesthetic Rules (DO NOT OVERWRITE)
-The user specifically chose the **Deep-Teal / Cyber-Slate Glass** aesthetic (defined in `PremiumTheme.xaml` and `MainWindow.xaml`). **Never** revert this to a flat black or orange/amber theme.
-
-- **Backgrounds**: `#0B1015` (`Ink`), `#121A22` (`Panel`), `#17222C` (`Surface`), `#0E151D` (Hero Stage)
-- **Primary Accent**: `#5CE1C6` (`Accent` glowing mint-teal) and `BrandBrush` gradient (`#7AF5DA` -> `#4EC6B0` -> `#38988A`)
-- **Warm Secondary Accent**: `#E6A15C` (`AccentWarm` for format badge border and right-side ambient stage glow)
-- **Active Track Row**: Glowing teal capsule (`CornerRadius="11"`, horizontal `#2B5B61` -> `#19323A` gradient, `#8CF7E0` border, and glowing cyan dot `ActiveDot`)
-- **Hero Stage**: Side-by-side layout (`CoverFrame` `290x290` rounded album art on the left, bold uppercase `TrackHeading` + `TrackArtistHeading` + `TrackSubHeading` + pill `FormatBadge` on the right over dual-radial ambient lighting)
-- **System Audio Level**: 36-column segmented emerald-mint LED bar display (`#7EFAD4` to `#22C68A`) with floating coral-amber peak-hold caps (`#EA9A6A`)
-- **Equalizer**: Interactive 8-band cubic Bezier spline graph on `EqCanvas` (`20`, `50`, `100`, `200`, `1k`, `2k`, `10k`, `20k`) with draggable nodes and preset switcher
+## UI rules
+- Branding is the smiling chili pepper (`CapsaicinLogo.jpg`, `CapsaicinIcon.ico`, which has 16–256px frames). Keep the glassy dark panels, rounded cards and pill buttons.
+- Colors come from the theme system in `MainWindow.xaml.cs` (`ThemePalette[] Themes`): Cyber Spice, Habanero Glass, Midnight Teal, Ghost Pepper and Winamp '98 Classic. Use `DynamicResource` brushes (`Ink`, `Panel`, `Surface`, `Stroke`, `Accent`, `AccentWarm`, `Muted`, `SpiceBrush`) instead of hard-coding new colors, so every theme keeps working.
+- Audio quality labels must be honest. Show "Bit-Perfect" only when `SignalPathInfo.IsBitPerfect` is true: WASAPI Exclusive is active, DSP is bypassed or flat, and volume is exactly 100%.
 
 ---
 
-## Key Project Files
-- `MainWindow.xaml` & `MainWindow.xaml.cs` — Main UI, 36-band spectrum visualizer, interactive spline EQ, Album Cover Browser grid, and playback orchestration.
-- `PremiumTheme.xaml` — WPF ResourceDictionary with all custom control templates (`SidebarButtonStyle`, `PlayButtonStyle`, `TransportIconButtonStyle`, `ListBoxItem`, `Slider`, `ComboBox`).
-- `AudioEqualizerEngine.cs` — Real-time 8-band DSP Peaking EQ using NAudio (`AudioFileReader` -> `BiQuadFilter.PeakingEQ` x8 -> `WasapiOut` direct DAC output), Bit-Perfect Bypass mode, DAC device enumeration, and Roon-style Signal Path telemetry.
-- `NetworkCastEngine.cs` — SSDP multicast network discovery and UPnP/DLNA `AVTransport` / `RenderingControl` hi-res audio streamer for **WiiM Ultra** and network receivers (includes embedded LAN HTTP byte-range server + `DIDL-Lite` metadata/artwork so the WiiM Ultra front screen displays album art and track info).
-- `CdRipperEngine.cs` & `CdRipperWindow.xaml(.cs)` — dBpoweramp-style Bit-for-Bit Audio CD Ripper using Win32 `IOCTL_CDROM_READ_TOC` and `IOCTL_CDROM_RAW_READ` (2,352 bytes/sector), 2-pass IEEE CRC32 verification, single-sector retry recovery, MusicBrainz CD auto-tagging, and `RipVerificationLog.txt` generation.
-- `LibraryStore.cs` — Saves/loads scanned tracks, folders, volume, shuffle, and EQ curve to `%LocalAppData%\StrugglzMedia\library.json`. Also defines `AlbumGroup` (with async cover art loading) and `ArtistGroup`.
-- `MediaEntry.cs` — Track model and strict file filter (`MediaEntry.IsValidMediaFile`) that blocks `.-files`, macOS `._` resource forks, hidden/system files, `$RECYCLE.BIN`, and strips file extensions from displayed song titles.
-- `AlbumArtwork.cs` — Reads and caches embedded and folder artwork (`cover.jpg`, `folder.jpg`, etc.) at full resolution (800px) and thumbnail resolution (220px).
-- `TrackDetails.cs` — TagLibSharp tag reader, `.lrc` synchronized lyrics parser, and MusicBrainz / Cover Art Archive client.
-- `JellyfinClient.cs` & `JellyfinDialog.xaml(.cs)` — Jellyfin server connector.
-- `installer\SetupProgram.cs` & `installer\Build-Installer.ps1` — Builds the single-file installer (`dist\StrugglzMedia-Setup.exe`) and uninstaller (`dist\Uninstall-StrugglzMedia.exe`).
+## Key files
+- `App.xaml(.cs)`: startup; runs the legacy data-folder migration.
+- `AppPaths.cs`: data folder location and migration.
+- `MainWindow.xaml` / `MainWindow.xaml.cs`: the main UI and playback orchestration. This file is very large (about 3,500 lines); splitting it up is planned.
+- `PremiumTheme.xaml`: control templates (buttons, sliders, list items, combo boxes).
+- `AudioEqualizerEngine.cs`: the NAudio playback chain (`AudioFileReader` / `MediaFoundationReader`, then the 8-band `EqualizerSampleProvider`, then WASAPI).
+  - `ExclusiveMode` uses WASAPI Exclusive at the source sample rate. It tries 24-bit, 24-in-32, 32-bit float, then 16-bit, and falls back to Shared with a reason.
+  - `ExclusivePcmProvider` converts float samples to the DAC's PCM format exactly, without dither.
+  - `GetSignalPath()` produces the signal path panel text.
+- `LibraryStore.cs`: saves and loads `library.json` (`SavedLibraryState`). Also defines `AlbumGroup` and `ArtistGroup`, both of which load cover art and photos lazily.
+- `AlbumArtwork.cs`: embedded art, folder art and online (iTunes) cover lookup with a disk cache.
+- `ArtistArtwork.cs`: artist photos from the Deezer API, accepting exact name matches only, with a disk cache.
+- `StationArtwork.cs`: radio station logos (SomaFM, Radio Browser) and SomaFM now-playing info.
+- `MediaEntry.cs`: the track model and `IsValidMediaFile`, which filters out dot-files, `._` macOS forks and hidden or system files.
+- `TrackDetails.cs`: TagLib tag reader, `.lrc` parser, MusicBrainz and LRCLIB clients.
+- `NetworkCastEngine.cs`: SSDP discovery and UPnP/DLNA casting with an embedded HTTP server.
+- `CdRipperEngine.cs`, `CdRipperWindow.xaml(.cs)`: bit-for-bit CD ripper with CRC verification.
+- `JellyfinClient.cs`, `JellyfinDialog.xaml(.cs)`: Jellyfin connector. The API key is held in memory only and never written to disk.
+- `PhoneRemoteServer.cs`: phone remote served over the local network.
+- `installer\SetupProgram.cs`: one exe that acts as the installer, uninstaller and silent updater. It's compiled with the .NET Framework `csc.exe`, so it must stay **C# 5 compatible** (no string interpolation, no `?.`).
+- `installer\Build-Installer.ps1`: packs the published app into `dist\Capsaicin-Setup.exe` and `dist\Uninstall-Capsaicin.exe`.
 
 ---
 
-## Build & Installer Commands
-Whenever you modify C# or XAML code, always update both the published binary and the single-file installer:
-
-1. **Publish the app:**
-   ```powershell
-   dotnet publish -c Release -r win-x64 -o "bin\preview-premium-0.2-win-x64"
-   ```
-2. **Rebuild the Single-File Windows Installer & Uninstaller:**
-   ```powershell
-   powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Build-Installer.ps1"
-   ```
-   This outputs:
-   - `dist\StrugglzMedia-Setup.exe`
-   - `dist\Uninstall-StrugglzMedia.exe`
+## Build and release
+```powershell
+dotnet publish -c Release -r win-x64 -o "bin\preview-premium-0.2-win-x64"
+powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Build-Installer.ps1"
+```
+In the app, **Check Update** applies the newest `dist\Capsaicin-Setup.exe` with `--silent-update`. Moving updates to GitHub Releases is planned.
 
 ---
 
-## High-Value Roadmap Features for Claude / Agents to Build Next
-1. **Playlists & Favorites ("Liked Songs")**: Add a heart toggle on tracks and custom user playlists stored in `%LocalAppData%\StrugglzMedia\playlists.json`.
-2. **Full-Screen Video Theater Mode**: Double-clicking `VideoSurface` when playing an MP4/MKV toggles borderless fullscreen with auto-hiding transport controls.
-3. **Windows System Media Transport Controls (SMTC) & Global Media Keys**: Hook hardware Play/Pause/Next/Prev keys and Windows 11 volume flyout thumbnail/title.
-4. **Automatic Online Lyrics (LRCLIB) & Cover Art Fetching**: Automatically fetch synchronized `.lrc` lyrics and cover art when local tags lack them.
-5. **WASAPI Exclusive / Output Device Selector**: Let audiophiles pick their specific DAC/headphone output device in the UI.
+## Must preserve
+1. The dot-file and hidden-file filtering in `MediaEntry.IsValidMediaFile` and the folder scan, so `._*` files from external drives are never imported.
+2. The DSP EQ, WASAPI Exclusive, and the honest signal-path labels.
+3. Library persistence through `LibraryStore` and `AppPaths`.
+4. The installer must keep `MigrateFromLegacyName`, so old installs get their shortcuts re-pointed to `Capsaicin.exe`.
+
+## Roadmap
+1. Check Update downloads from GitHub Releases.
+2. Windows media keys and SMTC (the Windows volume pop-up with track info and art).
+3. Split `MainWindow.xaml.cs` into focused services and views.
+4. A virtualized album and artist grid, and a SQLite library.
+5. Gapless playback, ReplayGain, ICY radio metadata for all stations, and scrobbling.

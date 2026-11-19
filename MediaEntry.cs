@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Text.RegularExpressions;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public sealed record MediaEntry : INotifyPropertyChanged
 {

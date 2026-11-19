@@ -13,7 +13,7 @@ using Forms = System.Windows.Forms;
 using Path = System.IO.Path;
 using Rectangle = System.Windows.Shapes.Rectangle;
 
-namespace StrugglzMedia;
+namespace Capsaicin;
 
 public partial class MainWindow : Window
 {
@@ -1123,8 +1123,7 @@ public partial class MainWindow : Window
 
     private static readonly string[] CandidateUpdateInstallers =
     [
-        @"C:\Projects\Strugglz Media\StrugglzMediaFoundation\dist\Capsaicin-Setup.exe",
-        @"C:\Projects\Strugglz Media\StrugglzMediaFoundation\dist\StrugglzMedia-Setup.exe"
+        @"C:\Projects\Strugglz Media\StrugglzMediaFoundation\dist\Capsaicin-Setup.exe"
     ];
 
     private int updateCheckTickCounter;
@@ -1134,9 +1133,9 @@ public partial class MainWindow : Window
 
     private (string? InstallerPath, DateTime InstallerTimeUtc, DateTime RunningTimeUtc, bool IsNewerAvailable) GetUpdateStatus()
     {
-        string runningDll = Path.Combine(AppContext.BaseDirectory, "StrugglzMedia.dll");
+        string runningDll = Path.Combine(AppContext.BaseDirectory, "Capsaicin.dll");
         if (!File.Exists(runningDll))
-            runningDll = Path.Combine(AppContext.BaseDirectory, "StrugglzMedia.exe");
+            runningDll = Environment.ProcessPath ?? Path.Combine(AppContext.BaseDirectory, "Capsaicin.exe");
 
         DateTime runningUtc = File.Exists(runningDll) ? File.GetLastWriteTimeUtc(runningDll) : DateTime.MinValue;
 
@@ -1175,7 +1174,7 @@ public partial class MainWindow : Window
         {
             MessageBox.Show(
                 this,
-                "You are running Capsaicin Studio Edition.\nNo local update package was found in C:\\Projects\\Strugglz Media\\StrugglzMediaFoundation\\dist.",
+                "You are running the latest Capsaicin.\nNo update package was found.",
                 "Capsaicin Quick Updater",
                 MessageBoxButton.OK,
                 MessageBoxImage.Information);
