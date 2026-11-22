@@ -39,6 +39,18 @@ internal sealed class AudioEqualizerEngine : IDisposable
     private bool exclusiveMode;
     private bool disposed;
     private readonly object engineLock = new();
+
+    // Gapless playback: the next track is opened ahead of time and the audio chain simply carries on into it.
+    private sealed record PendingNext(AudioFileReader Reader, string Path);
+    private PendingNext? pendingNext;
+    private AudioFileReader? retiredReader; // finished track, disposed on the UI thread after the switch
+    private GaplessSampleProvider? gapless;
+
+    /// <summary>Path of the file currently being played through the DSP chain (null for streams / when stopped).</summary>
+    public string? CurrentPath { get; private set; }
+
+    /// <summary>Raised on the audio thread when playback rolled into the prepared next track without a gap.</summary>
+    public event Action<string>? GaplessAdvanced;
     private int openVersion; // bumped by every StopAndClose so in-flight opens can detect they were superseded
     public string LastOpenError { get; private set; } = "";
 
@@ -143,6 +155,9 @@ internal sealed class AudioEqualizerEngine : IDisposable
             volume = Math.Clamp(value, 0f, 2f);
             if (audioReader is not null)
                 audioReader.Volume = Math.Min(1f, volume);
+            var queued = Volatile.Read(ref pendingNext);
+            if (queued is not null)
+                queued.Reader.Volume = Math.Min(1f, volume);
             if (streamVolume is not null)
                 streamVolume.Volume = Math.Min(1f, volume);
             if (eqProvider is not null)
@@ -322,6 +337,128 @@ internal sealed class AudioEqualizerEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Opens the next file ahead of time. When the current track ends the audio chain continues straight into it
+    /// (no device reopen, no gap). Only works when the sample rate and channel count match the current track;
+    /// otherwise returns false and the app falls back to a normal track change.
+    /// </summary>
+    public bool PrepareNext(string path)
+    {
+        int version;
+        WaveFormat format;
+        lock (engineLock)
+        {
+            if (disposed || audioReader is null || gapless is null) return false;
+            version = openVersion;
+            format = audioReader.WaveFormat;
+            DiscardNextNoLock();
+        }
+
+        AudioFileReader? reader = null;
+        try
+        {
+            reader = new AudioFileReader(path) { Volume = Math.Min(1f, volume) };
+            if (reader.WaveFormat.SampleRate != format.SampleRate || reader.WaveFormat.Channels != format.Channels)
+            {
+                reader.Dispose();
+                return false;
+            }
+
+            lock (engineLock)
+            {
+                if (disposed || version != openVersion || gapless is null)
+                {
+                    reader.Dispose();
+                    return false;
+                }
+                Volatile.Write(ref pendingNext, new PendingNext(reader, path));
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Debug.WriteLine("Capsaicin gapless prepare failed: " + ex.Message);
+            try { reader?.Dispose(); } catch { }
+            return false;
+        }
+    }
+
+    /// <summary>Forget the prepared next track (for example when the play queue changed).</summary>
+    public void ClearPreparedNext()
+    {
+        lock (engineLock) DiscardNextNoLock();
+    }
+
+    private void DiscardNextNoLock()
+    {
+        var pending = Interlocked.Exchange(ref pendingNext, null);
+        try { pending?.Reader.Dispose(); } catch { }
+    }
+
+    /// <summary>Called by the UI after it handled <see cref="GaplessAdvanced"/>, so the finished reader is freed off the audio thread.</summary>
+    public void DisposeRetired()
+    {
+        var old = Interlocked.Exchange(ref retiredReader, null);
+        try { old?.Dispose(); } catch { }
+    }
+
+    // Runs on the audio thread: hands out the prepared reader (null when there isn't a compatible one).
+    private AudioFileReader? TakeNextForSwitch(WaveFormat format, AudioFileReader finished)
+    {
+        var pending = Interlocked.Exchange(ref pendingNext, null);
+        if (pending is null) return null;
+
+        if (pending.Reader.WaveFormat.SampleRate != format.SampleRate ||
+            pending.Reader.WaveFormat.Channels != format.Channels)
+        {
+            // Can't continue seamlessly: leave playback to end normally; the UI then does a regular track change.
+            Interlocked.Exchange(ref pendingNext, pending);
+            return null;
+        }
+
+        var previousRetired = Interlocked.Exchange(ref retiredReader, finished);
+        if (previousRetired is not null) { try { previousRetired.Dispose(); } catch { } }
+
+        audioReader = pending.Reader;
+        CurrentPath = pending.Path;
+        GaplessAdvanced?.Invoke(pending.Path);
+        return pending.Reader;
+    }
+
+    private sealed class GaplessSampleProvider : ISampleProvider
+    {
+        private readonly AudioEqualizerEngine owner;
+        private AudioFileReader current;
+
+        public GaplessSampleProvider(AudioEqualizerEngine owner, AudioFileReader first)
+        {
+            this.owner = owner;
+            current = first;
+            WaveFormat = first.WaveFormat;
+        }
+
+        public WaveFormat WaveFormat { get; }
+
+        public int Read(float[] buffer, int offset, int count)
+        {
+            int total = 0;
+            while (total < count)
+            {
+                int n = current.Read(buffer, offset + total, count - total);
+                if (n > 0)
+                {
+                    total += n;
+                    continue;
+                }
+
+                var next = owner.TakeNextForSwitch(WaveFormat, current);
+                if (next is null) break;
+                current = next;
+            }
+            return total;
+        }
+    }
+
     public bool TryOpenAndPlay(string filePath)
     {
         lock (engineLock)
@@ -330,7 +467,9 @@ internal sealed class AudioEqualizerEngine : IDisposable
             try
             {
                 audioReader = new AudioFileReader(filePath) { Volume = Math.Min(1f, volume) };
-                eqProvider = new EqualizerSampleProvider(audioReader, BandFrequencies, gainsDb)
+                CurrentPath = filePath;
+                gapless = new GaplessSampleProvider(this, audioReader);
+                eqProvider = new EqualizerSampleProvider(gapless, BandFrequencies, gainsDb)
                 {
                     Bypass = bitPerfectBypass,
                     TubeWarmth = tubeWarmthEnabled,
@@ -518,6 +657,10 @@ internal sealed class AudioEqualizerEngine : IDisposable
             }
             streamVolume = null;
             eqProvider = null;
+            gapless = null;
+            CurrentPath = null;
+            DiscardNextNoLock();
+            DisposeRetired();
         }
     }
 

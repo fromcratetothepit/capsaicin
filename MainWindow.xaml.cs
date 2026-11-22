@@ -324,6 +324,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         InitializeMenu();
         ApplyEqToEngine();
+        eqEngine.GaplessAdvanced += path =>
+        {
+            int gen = playGeneration;
+            Dispatcher.BeginInvoke(() => OnGaplessAdvanced(path, gen));
+        };
         eqEngine.PlaybackEnded += (_, _) =>
         {
             int gen = playGeneration;
@@ -354,7 +359,11 @@ public partial class MainWindow : Window
         uiTimer.Start();
         StartVisualizer();
 
-        SourceInitialized += (_, _) => HookMediaKeys();
+        SourceInitialized += (_, _) =>
+        {
+            HookMediaKeys();
+            StartMediaTransport();
+        };
         Loaded += async (_, _) =>
         {
             await RestoreSavedLibraryAsync();
@@ -367,6 +376,7 @@ public partial class MainWindow : Window
             SaveLibraryStateInBackground();
             closed = true;
             uiTimer.Stop();
+            mediaTransport?.Dispose();
             capture?.Dispose();
             eqEngine.Dispose();
             castEngine.Dispose();
@@ -646,6 +656,7 @@ public partial class MainWindow : Window
         RebuildGroups();
         if (sidebarMode == SidebarMode.Playlists || activePlaylistFilter?.Name == "Up-Next Party Queue")
             RefreshLibrary();
+        SchedulePrepareNext(); // the gapless next song must follow the queue change
         NowPlaying.Text = $"⏭ Queued Next: {entry.DisplayTitle} ({partyQueue.Count} in Party Queue)";
         SetScanStatus($"Queued '{entry.DisplayTitle}' to play next.");
     }
@@ -657,6 +668,7 @@ public partial class MainWindow : Window
         RebuildGroups();
         if (sidebarMode == SidebarMode.Playlists || activePlaylistFilter?.Name == "Up-Next Party Queue")
             RefreshLibrary();
+        SchedulePrepareNext();
         NowPlaying.Text = $"➕ Added to Party Queue: {entry.DisplayTitle} ({partyQueue.Count} queued)";
         SetScanStatus($"Added '{entry.DisplayTitle}' to Up-Next Party Queue ({partyQueue.Count} total).");
     }
@@ -1067,6 +1079,44 @@ public partial class MainWindow : Window
 
     // =====================================================================
 
+    // Windows media overlay + global media keys (System Media Transport Controls)
+    private MediaTransportService? mediaTransport;
+    private bool smtcActive;
+
+    private void StartMediaTransport()
+    {
+        var service = new MediaTransportService(this);
+        service.PlayRequested += () => { if (!isPlaying) PlayPause_Click(this, new RoutedEventArgs()); };
+        service.PauseRequested += () => { if (isPlaying) PlayPause_Click(this, new RoutedEventArgs()); };
+        service.NextRequested += Next;
+        service.PreviousRequested += () => Previous_Click(this, new RoutedEventArgs());
+        service.StopRequested += () => Stop_Click(this, new RoutedEventArgs());
+        if (service.Start())
+        {
+            mediaTransport = service;
+            smtcActive = true;
+        }
+        else
+        {
+            service.Dispose();
+        }
+    }
+
+    private void UpdateMediaTransport()
+    {
+        if (mediaTransport is null || closed) return;
+        var entry = playingEntry;
+        bool hasMedia = entry is not null && (mediaOpened || isPlaying);
+
+        string title = trackDetails?.Title is { Length: > 0 } t ? t : entry?.DisplayTitle ?? "";
+        string artist = trackDetails?.Artist is { Length: > 0 } a ? a : entry?.DisplayArtist ?? "";
+        string album = trackDetails?.Album is { Length: > 0 } al ? al : entry?.FolderAlbum ?? "";
+        string key = hasMedia ? $"{entry!.Source}|{title}|{artist}|{album}" : "";
+
+        Func<byte[]?>? cover = entry is { IsRemote: false } ? () => AlbumArtwork.ReadRawBytes(entry.Source) : null;
+        mediaTransport.Update(title, artist, album, key, isPlaying, hasMedia, cover);
+    }
+
     private void HookMediaKeys()
     {
         try
@@ -1082,7 +1132,8 @@ public partial class MainWindow : Window
     private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
         const int WM_APPCOMMAND = 0x0319;
-        if (msg == WM_APPCOMMAND)
+        // When the Windows media controls are active they already deliver the keys (also in the background).
+        if (msg == WM_APPCOMMAND && !smtcActive)
         {
             int cmd = (int)((uint)lParam >> 16) & ~0xF000;
             switch (cmd)
@@ -2319,6 +2370,8 @@ public partial class MainWindow : Window
         updateCheckTickCounter++;
         if (updateCheckTickCounter % 200 == 0)
             RefreshUpdateButtonBadge();
+        if (updateCheckTickCounter % 10 == 0)
+            UpdateMediaTransport();
 
         // 1. Check Sleep Timer
         if (sleepStopAtUtc is { } stopUtc)
@@ -2460,7 +2513,9 @@ public partial class MainWindow : Window
     private static string FormatTime(TimeSpan time) =>
         time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"mm\:ss");
 
-    private async void LoadAndPlay(MediaEntry entry)
+    /// <param name="engineAlreadyPlaying">True when gapless playback already rolled the audio engine into this song:
+    /// only the on-screen state is updated, the audio is not touched.</param>
+    private async void LoadAndPlay(MediaEntry entry, bool engineAlreadyPlaying = false)
     {
         if (AlbumBrowserPanel.Visibility == Visibility.Visible)
         {
@@ -2468,11 +2523,15 @@ public partial class MainWindow : Window
         }
 
         playGeneration++;
-        SaveCurrentResumePosition();
-        VideoSurface.Close();
-        eqEngine.StopAndClose();
+        preparedNextEntry = null;
+        if (!engineAlreadyPlaying)
+        {
+            SaveCurrentResumePosition();
+            VideoSurface.Close();
+            eqEngine.StopAndClose();
+        }
         ResetPlayback();
-        if (autoEqOffsets.Any(o => o != 0)) SetAutoEqOffsets(null); // previous song's tuning doesn't carry over
+        if (!engineAlreadyPlaying && autoEqOffsets.Any(o => o != 0)) SetAutoEqOffsets(null); // previous song's tuning doesn't carry over
 
         playingEntry = entry;
         currentIndex = IndexOfEntry(entry);
@@ -2501,6 +2560,39 @@ public partial class MainWindow : Window
             ? entry.DisplayTitle
             : $"{entry.DisplayArtist} — {entry.DisplayTitle}";
         VideoPlaceholder.Text = "Opening " + entry.DisplayTitle + "…";
+
+        if (engineAlreadyPlaying)
+        {
+            // Gapless hand-over: the audio is already running, just bring the screen up to date.
+            usingEqEngine = true;
+            mediaOpened = true;
+            isPlaying = true;
+            Seek.IsEnabled = eqEngine.TotalTime > TimeSpan.Zero;
+
+            int advanceGen = playGeneration;
+            if (autoEqEnabled)
+            {
+                if (autoEqCache.TryGetValue(entry.Source, out var cachedOffsets))
+                {
+                    SetAutoEqOffsets(cachedOffsets);
+                }
+                else
+                {
+                    SetAutoEqOffsets(null);
+                    var late = await GetAutoEqOffsetsAsync(entry.Source);
+                    if (advanceGen == playGeneration && autoEqEnabled) SetAutoEqOffsets(late);
+                }
+            }
+            else if (autoEqOffsets.Any(o => o != 0))
+            {
+                SetAutoEqOffsets(null);
+            }
+
+            if (advanceGen != playGeneration) return;
+            SchedulePrepareNext();
+            await PopulateAudioHeroMetadataAsync(entry);
+            return;
+        }
 
         bool isRemoteVideo = entry.IsRemote && entry.Source.Contains("/Videos/", StringComparison.OrdinalIgnoreCase);
         if (entry.IsRemote && !isRemoteVideo && castEngine.ActiveRenderer is { } radioRenderer)
@@ -2596,6 +2688,7 @@ public partial class MainWindow : Window
                 eqEngine.CurrentTime = TimeSpan.FromSeconds(savedSec);
             }
 
+            SchedulePrepareNext();
             await PopulateAudioHeroMetadataAsync(entry);
             return;
         }
@@ -3526,6 +3619,7 @@ public partial class MainWindow : Window
     private void Shuffle_Click(object sender, RoutedEventArgs e)
     {
         isShuffle = !isShuffle;
+        SchedulePrepareNext();
         ShuffleGlyph.Stroke = isShuffle
             ? (Brush)FindResource("Accent")
             : new SolidColorBrush(Color.FromRgb(220, 230, 238));
@@ -3585,23 +3679,69 @@ public partial class MainWindow : Window
 
     private void Next()
     {
-        if (partyQueue.Count > 0)
-        {
-            var nextQueued = partyQueue[0];
-            partyQueue.RemoveAt(0);
-            RebuildGroups();
-            if (sidebarMode == SidebarMode.Playlists || activePlaylistFilter?.Name == "Up-Next Party Queue")
-                RefreshLibrary();
-            LoadAndPlay(nextQueued);
-            return;
-        }
-        if (allEntries.Count == 0) return;
-        if (isShuffle && allEntries.Count > 1)
-        {
-            LoadAndPlay(allEntries[rng.Next(allEntries.Count)]);
-            return;
-        }
-        LoadAndPlay(allEntries[(currentIndex + 1) % allEntries.Count]);
+        // Use the song already lined up for gapless playback (keeps shuffle consistent), else pick one now.
+        var entry = preparedNextEntry ?? ChooseNextEntry();
+        preparedNextEntry = null;
+        if (entry is null) return;
+
+        ConsumeQueueHead(entry);
+        LoadAndPlay(entry);
+    }
+
+    private MediaEntry? ChooseNextEntry()
+    {
+        if (partyQueue.Count > 0) return partyQueue[0];
+        if (allEntries.Count == 0) return null;
+        if (isShuffle && allEntries.Count > 1) return allEntries[rng.Next(allEntries.Count)];
+        return allEntries[(currentIndex + 1) % allEntries.Count];
+    }
+
+    private void ConsumeQueueHead(MediaEntry entry)
+    {
+        if (partyQueue.Count == 0 || !ReferenceEquals(partyQueue[0], entry)) return;
+        partyQueue.RemoveAt(0);
+        RebuildGroups();
+        if (sidebarMode == SidebarMode.Playlists || activePlaylistFilter?.Name == "Up-Next Party Queue")
+            RefreshLibrary();
+    }
+
+    // ---------- Gapless playback ----------
+
+    private MediaEntry? preparedNextEntry;
+
+    /// <summary>Lines up the next song inside the audio engine so the current one flows straight into it.</summary>
+    private async void SchedulePrepareNext()
+    {
+        preparedNextEntry = null;
+        eqEngine.ClearPreparedNext();
+        if (!usingEqEngine || playingEntry is not { IsRemote: false } current || IsVideoEntry(current)) return;
+        if (castEngine.ActiveRenderer is not null) return;
+
+        var next = ChooseNextEntry();
+        if (next is null || next.IsRemote || IsVideoEntry(next)) return;
+
+        int gen = playGeneration;
+        bool ok = await Task.Run(() => eqEngine.PrepareNext(next.Source));
+        if (!ok || gen != playGeneration || closed) return;
+
+        preparedNextEntry = next;
+        if (autoEqEnabled) _ = GetAutoEqOffsetsAsync(next.Source); // warm the cache so the tuning is ready at the switch
+    }
+
+    private void OnGaplessAdvanced(string path, int gen)
+    {
+        eqEngine.DisposeRetired();
+        if (gen != playGeneration || closed) return;
+
+        var entry = preparedNextEntry is { } p && string.Equals(p.Source, path, StringComparison.OrdinalIgnoreCase)
+            ? p
+            : allEntries.Find(e => !e.IsRemote && string.Equals(e.Source, path, StringComparison.OrdinalIgnoreCase));
+        preparedNextEntry = null;
+        if (entry is null) return;
+
+        if (playingEntry is { IsRemote: false } finished) resumePositions.Remove(finished.Source);
+        ConsumeQueueHead(entry);
+        LoadAndPlay(entry, engineAlreadyPlaying: true);
     }
 
     private void Volume_Changed(object sender, RoutedPropertyChangedEventArgs<double> e)

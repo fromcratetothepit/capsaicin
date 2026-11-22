@@ -175,55 +175,75 @@
                             <TextBlock Text="LIBRARY &amp; SPICE RACK" FontSize="12.5" FontWeight="Bold" Foreground="#F0F7FC" VerticalAlignment="Center"/>
                         </DockPanel>
 
-                        <!-- Open File Glossy Button Card -->
-                        <Button Style="{StaticResource SidebarButtonStyle}" Click="OpenFile_Click" ToolTip="Open media file (or drag &amp; drop files anywhere)" AutomationProperties.Name="Open File">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="›" FontSize="15" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                                <Border Width="24" Height="24" CornerRadius="6" Background="#255CE1C6" BorderBrush="#555CE1C6" BorderThickness="1" Margin="0,0,10,0">
-                                    <Path Width="12" Height="12" Stretch="Uniform" Stroke="#8AF8E2" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          Data="M3,1 H10 L14,5 V15 H3 Z M10,1 V5 H14"/>
-                                </Border>
-                                <TextBlock Text="Open Media File" FontSize="12" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </Button>
+                        <!-- Compact source buttons (2 columns) so the track list below gets more room -->
+                        <Grid Margin="0,0,0,2">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
-                        <!-- Add Folder Glossy Button Card -->
-                        <Button x:Name="AddFolderButton" Style="{StaticResource SidebarButtonStyle}" Click="Folder_Click" ToolTip="Add local drive or network folder (or drag &amp; drop a folder)" AutomationProperties.Name="Add Folder">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="›" FontSize="15" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                                <Border Width="24" Height="24" CornerRadius="6" Background="#255CE1C6" BorderBrush="#555CE1C6" BorderThickness="1" Margin="0,0,10,0">
-                                    <Path Width="13" Height="12" Stretch="Uniform" Stroke="#8AF8E2" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          Data="M1,3 H6 L8,5 H15 V14 H1 Z"/>
-                                </Border>
-                                <TextBlock Text="Add Music / Video Folder" FontSize="12" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </Button>
+                            <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource SidebarButtonStyle}" Padding="6,4" Margin="0,2,2,2" Click="OpenFile_Click"
+                                    ToolTip="Open media file (or drag &amp; drop files anywhere)" AutomationProperties.Name="Open File">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="20" Height="20" CornerRadius="5" Background="#255CE1C6" BorderBrush="#555CE1C6" BorderThickness="1" Margin="0,0,7,0">
+                                        <Path Width="10" Height="10" Stretch="Uniform" Stroke="#8AF8E2" StrokeThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Data="M3,1 H10 L14,5 V15 H3 Z M10,1 V5 H14"/>
+                                    </Border>
+                                    <TextBlock Text="Open File" FontSize="11.5" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
 
-                        <!-- Rip Audio CD Glossy Button Card -->
-                        <Button Style="{StaticResource SidebarButtonStyle}" Click="OpenCdRipper_Click" ToolTip="Rip Audio CD Bit-for-Bit with CRC32 Verification" AutomationProperties.Name="Rip Audio CD">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="›" FontSize="15" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                                <Border Width="24" Height="24" CornerRadius="6" Background="#28FF6B35" BorderBrush="#65FF6B35" BorderThickness="1" Margin="0,0,10,0">
-                                    <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Ellipse Width="13" Height="13" Stroke="#FFB088" StrokeThickness="1.5"/>
-                                        <Ellipse Width="4" Height="4" Fill="#FFB088"/>
-                                    </Grid>
-                                </Border>
-                                <TextBlock Text="Rip Audio CD (Bit-for-Bit)" FontSize="12" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </Button>
+                            <Button x:Name="AddFolderButton" Grid.Row="0" Grid.Column="1" Style="{StaticResource SidebarButtonStyle}" Padding="6,4" Margin="2,2,0,2" Click="Folder_Click"
+                                    ToolTip="Add local drive or network folder (or drag &amp; drop a folder)" AutomationProperties.Name="Add Folder">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="20" Height="20" CornerRadius="5" Background="#255CE1C6" BorderBrush="#555CE1C6" BorderThickness="1" Margin="0,0,7,0">
+                                        <Path Width="11" Height="10" Stretch="Uniform" Stroke="#8AF8E2" StrokeThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Data="M1,3 H6 L8,5 H15 V14 H1 Z"/>
+                                    </Border>
+                                    <TextBlock Text="Add Folder" FontSize="11.5" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
 
-                        <!-- Open Stream / Hi-Fi Radio Tuner Glossy Button Card -->
-                        <Button Style="{StaticResource SidebarButtonStyle}" Click="ToggleStreamUrlBar_Click" ToolTip="Open Built-In Hi-Fi Internet Radio Tuner or Custom Stream URL" AutomationProperties.Name="Open Stream URL">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="›" FontSize="15" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                                <Border Width="24" Height="24" CornerRadius="6" Background="#2558A6FF" BorderBrush="#5558A6FF" BorderThickness="1" Margin="0,0,10,0">
-                                    <Path Width="12" Height="12" Stretch="Uniform" Stroke="#90C8FF" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          Data="M8,1 A7,7 0 1 1 7.9,1 M1,8 H15 M8,1 C10,4 10,12 8,15 M8,1 C6,4 6,12 8,15"/>
-                                </Border>
-                                <TextBlock Text="Hi-Fi Radio &amp; Stream URL" FontSize="12" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </Button>
+                            <Button Grid.Row="1" Grid.Column="0" Style="{StaticResource SidebarButtonStyle}" Padding="6,4" Margin="0,2,2,2" Click="OpenCdRipper_Click"
+                                    ToolTip="Rip Audio CD Bit-for-Bit with CRC32 Verification" AutomationProperties.Name="Rip Audio CD">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="20" Height="20" CornerRadius="5" Background="#28FF6B35" BorderBrush="#65FF6B35" BorderThickness="1" Margin="0,0,7,0">
+                                        <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Ellipse Width="11" Height="11" Stroke="#FFB088" StrokeThickness="1.4"/>
+                                            <Ellipse Width="3.5" Height="3.5" Fill="#FFB088"/>
+                                        </Grid>
+                                    </Border>
+                                    <TextBlock Text="Rip CD" FontSize="11.5" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Row="1" Grid.Column="1" Style="{StaticResource SidebarButtonStyle}" Padding="6,4" Margin="2,2,0,2" Click="ToggleStreamUrlBar_Click"
+                                    ToolTip="Open Built-In Hi-Fi Internet Radio Tuner or Custom Stream URL" AutomationProperties.Name="Open Stream URL">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="20" Height="20" CornerRadius="5" Background="#2558A6FF" BorderBrush="#5558A6FF" BorderThickness="1" Margin="0,0,7,0">
+                                        <Path Width="10" Height="10" Stretch="Uniform" Stroke="#90C8FF" StrokeThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Data="M8,1 A7,7 0 1 1 7.9,1 M1,8 H15 M8,1 C10,4 10,12 8,15 M8,1 C6,4 6,12 8,15"/>
+                                    </Border>
+                                    <TextBlock Text="Hi-Fi Radio" FontSize="11.5" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource SidebarButtonStyle}" Padding="6,4" Margin="0,2,0,2" Click="Jellyfin_Click"
+                                    ToolTip="Connect to Jellyfin media server" AutomationProperties.Name="Connect Jellyfin">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="20" Height="20" CornerRadius="5" Background="#2558A6FF" BorderBrush="#6058A6FF" BorderThickness="1" Margin="0,0,7,0">
+                                        <Path Width="11" Height="11" Stretch="Uniform" Stroke="#78B8FF" StrokeThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Data="M8,2 L15,14 H1 Z M8,7 L11,12 H5 Z"/>
+                                    </Border>
+                                    <TextBlock Text="Connect Jellyfin Server" FontSize="11.5" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
 
                         <!-- Collapsible Hi-Fi Radio Station Tuner & Custom Stream URL Panel -->
                         <Border x:Name="StreamUrlPanel" Visibility="Collapsed" Background="{DynamicResource Surface}"
@@ -246,7 +266,8 @@
 
                         <!-- Scan Status -->
                         <TextBlock x:Name="ScanStatus" Text="No folders scanned yet. Drag &amp; drop files or folders here anytime." Margin="2,5,2,3" FontSize="10.5"
-                                   Foreground="{DynamicResource Muted}" TextWrapping="Wrap" LineHeight="14"
+                                   Foreground="{DynamicResource Muted}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
                                    AutomationProperties.LiveSetting="Polite"/>
                         <ProgressBar x:Name="ScanProgress" Height="3" Margin="2,2,2,5" Background="#1B2834"
                                      Foreground="{DynamicResource Accent}" BorderThickness="0" IsIndeterminate="False" Visibility="Collapsed"/>
@@ -282,18 +303,6 @@
                              <ComboBoxItem x:Name="JellyfinFormat" Content="Jellyfin (0)" Tag="jellyfin"/>
                         </ComboBox>
 
-                        <!-- Connect Jellyfin Glossy Button Card -->
-                        <Button Style="{StaticResource SidebarButtonStyle}" Click="Jellyfin_Click" Margin="0,4,0,2"
-                                ToolTip="Connect to Jellyfin media server" AutomationProperties.Name="Connect Jellyfin">
-                            <DockPanel>
-                                <TextBlock DockPanel.Dock="Right" Text="→" FontSize="13" Foreground="#78B8FF" VerticalAlignment="Center" Margin="4,0,2,0"/>
-                                <Border Width="24" Height="24" CornerRadius="6" Background="#2558A6FF" BorderBrush="#6058A6FF" BorderThickness="1" Margin="0,0,10,0">
-                                    <Path Width="13" Height="13" Stretch="Uniform" Stroke="#78B8FF" StrokeThickness="1.5" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                          Data="M8,2 L15,14 H1 Z M8,7 L11,12 H5 Z"/>
-                                </Border>
-                                <TextBlock Text="Connect Jellyfin Server" FontSize="12" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
-                            </DockPanel>
-                        </Button>
 
                         <!-- 4 View Mode Tabs: Tracks | Albums | Artists | Playlists -->
                         <UniformGrid Rows="1" Columns="4" Margin="0,5,0,4">

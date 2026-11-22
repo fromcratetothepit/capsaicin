@@ -2,7 +2,13 @@ $ErrorActionPreference = "Stop"
 
 $projectRoot = Split-Path -Parent $PSScriptRoot
 $runtimeSrc  = Join-Path $projectRoot "bin\preview-0.2-art-win-x64"
-$releaseBuild= Join-Path $projectRoot "bin\Release\net10.0-windows\win-x64"
+# Newest Release build output, whatever the target framework folder is called (net10.0-windows, net10.0-windows10.0.19041.0, ...)
+$releaseBuild= Get-ChildItem -Path (Join-Path $projectRoot "bin\Release") -Directory -Filter "net*" -ErrorAction SilentlyContinue |
+    ForEach-Object { Join-Path $_.FullName "win-x64" } |
+    Where-Object { Test-Path (Join-Path $_ "Capsaicin.dll") } |
+    Sort-Object { (Get-Item (Join-Path $_ "Capsaicin.dll")).LastWriteTime } -Descending |
+    Select-Object -First 1
+if (-not $releaseBuild) { $releaseBuild = Join-Path $projectRoot "bin\Release\net10.0-windows\win-x64" }
 $publishDir  = Join-Path $projectRoot "bin\preview-premium-0.2-win-x64"
 $distDir     = Join-Path $projectRoot "dist"
 $payloadZip  = Join-Path $PSScriptRoot "payload.zip"
