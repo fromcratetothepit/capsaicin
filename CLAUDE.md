@@ -28,6 +28,9 @@ The app was once called "Strugglz Media". That name only survives in migration c
   - `ExclusiveMode` uses WASAPI Exclusive at the source sample rate. It tries 24-bit, 24-in-32, 32-bit float, then 16-bit, and falls back to Shared with a reason.
   - `ExclusivePcmProvider` converts float samples to the DAC's PCM format exactly, without dither.
   - `GetSignalPath()` produces the signal path panel text.
+  - Gapless: `PrepareNext(path)` opens the next file ahead of time; `GaplessSampleProvider` rolls into it when the current one ends (same sample rate and channels only) and raises `GaplessAdvanced`. Open/close is serialized by `engineLock`, and `openVersion` lets an in-flight open detect it was superseded.
+- `AutoEqAnalyzer.cs`: FFT analysis of a song that returns 8 gentle EQ offsets (Auto-EQ). `MainWindow` adds them to the user curve (`autoEqOffsets`); the user curve in `currentEqGains` is never overwritten.
+- `MediaTransportService.cs`: Windows System Media Transport Controls (volume pop-up and global media keys). Needs the `net10.0-windows10.0.19041.0` target.
 - `LibraryStore.cs`: saves and loads `library.json` (`SavedLibraryState`). Also defines `AlbumGroup` and `ArtistGroup`, both of which load cover art and photos lazily.
 - `AlbumArtwork.cs`: embedded art, folder art and online (iTunes) cover lookup with a disk cache.
 - `ArtistArtwork.cs`: artist photos from the Deezer API, accepting exact name matches only, with a disk cache.
@@ -58,9 +61,11 @@ In the app, **Check Update** applies the newest `dist\Capsaicin-Setup.exe` with 
 3. Library persistence through `LibraryStore` and `AppPaths`.
 4. The installer must keep `MigrateFromLegacyName`, so old installs get their shortcuts re-pointed to `Capsaicin.exe`.
 
+## Changes
+See `CHANGELOG.md`. Add an entry there for every user-visible change.
+
 ## Roadmap
 1. Check Update downloads from GitHub Releases.
-2. Windows media keys and SMTC (the Windows volume pop-up with track info and art).
-3. Split `MainWindow.xaml.cs` into focused services and views.
-4. A virtualized album and artist grid, and a SQLite library.
-5. Gapless playback, ReplayGain, ICY radio metadata for all stations, and scrobbling.
+2. Split `MainWindow.xaml.cs` into focused services and views.
+3. A virtualized album and artist grid, and a SQLite library.
+4. ReplayGain, ICY radio metadata for all stations, and scrobbling.
