@@ -950,11 +950,13 @@
                                     </Button>
                                     <TextBlock Text="EQUALIZER &amp; DSP" FontWeight="Bold" FontSize="12.5" Foreground="#EEF4F8" VerticalAlignment="Center"/>
                                 </DockPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,5,0,4">
-                                    <Button x:Name="QuickTubeBtn" Style="{StaticResource DeckPillButtonStyle}" Content="Tube Warmth" Click="QuickTubeBtn_Click" Padding="8,2.5" FontSize="9.5" Margin="0,0,4,0"/>
-                                    <Button x:Name="QuickCrossfeedBtn" Style="{StaticResource DeckPillButtonStyle}" Content="Headphone Stage" Click="QuickCrossfeedBtn_Click" Padding="8,2.5" FontSize="9.5" Margin="0,0,4,0"/>
-                                    <Button x:Name="QuickAutoLevelBtn" Style="{StaticResource DeckPillButtonStyle}" Content="Auto-Level ✓" Click="QuickAutoLevelBtn_Click" Padding="8,2.5" FontSize="9.5" Foreground="{DynamicResource Accent}"/>
-                                </StackPanel>
+                                <WrapPanel Orientation="Horizontal" Margin="0,5,0,4">
+                                    <Button x:Name="QuickTubeBtn" Style="{StaticResource DeckPillButtonStyle}" Content="Tube Warmth" Click="QuickTubeBtn_Click" Padding="8,2.5" FontSize="9.5" Margin="0,0,4,3"/>
+                                    <Button x:Name="QuickCrossfeedBtn" Style="{StaticResource DeckPillButtonStyle}" Content="Headphone Stage" Click="QuickCrossfeedBtn_Click" Padding="8,2.5" FontSize="9.5" Margin="0,0,4,3"/>
+                                    <Button x:Name="QuickAutoLevelBtn" Style="{StaticResource DeckPillButtonStyle}" Content="Auto-Level ✓" Click="QuickAutoLevelBtn_Click" Padding="8,2.5" FontSize="9.5" Foreground="{DynamicResource Accent}" Margin="0,0,4,3"/>
+                                    <Button x:Name="QuickAutoEqBtn" Style="{StaticResource DeckPillButtonStyle}" Content="Auto-EQ" Click="QuickAutoEqBtn_Click" Padding="8,2.5" FontSize="9.5" Margin="0,0,0,3"
+                                            ToolTip="Listens to each song before it plays and fine-tunes the EQ for it (on top of your curve)"/>
+                                </WrapPanel>
                             </StackPanel>
 
                             <Grid Margin="0,1,0,0">

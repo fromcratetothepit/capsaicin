@@ -22,6 +22,7 @@ public sealed class SavedLibraryState
     public bool TubeWarmthEnabled { get; set; }
     public bool CrossfeedEnabled { get; set; }
     public bool AutoLevelEnabled { get; set; } = true;
+    public bool AutoEqEnabled { get; set; }
     public bool ExclusiveMode { get; set; }
     public string OutputDeviceId { get; set; } = "";
     public bool AutoCheckUpdates { get; set; } = true;

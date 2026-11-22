@@ -218,6 +218,60 @@ public partial class MainWindow : Window
     private int currentEqPresetIndex = 0;
     private readonly double[] currentEqGains = [0.5, 2.8, 5.2, 1.8, -0.6, -2.0, 0.4, 2.2];
     private bool isDraggingEq;
+
+    // Auto-EQ: a per-song correction added on top of the user's own curve (currentEqGains is never overwritten).
+    private bool autoEqEnabled;
+    private readonly double[] autoEqOffsets = new double[8];
+    private readonly Dictionary<string, double[]> autoEqCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private double[] EffectiveEqGains()
+    {
+        var effective = new double[currentEqGains.Length];
+        for (int i = 0; i < effective.Length; i++)
+            effective[i] = Math.Clamp(currentEqGains[i] + (i < autoEqOffsets.Length ? autoEqOffsets[i] : 0), -12, 12);
+        return effective;
+    }
+
+    private void ApplyEqToEngine() => eqEngine.SetGains(EffectiveEqGains());
+
+    private void SetAutoEqOffsets(double[]? offsets)
+    {
+        for (int i = 0; i < autoEqOffsets.Length; i++)
+            autoEqOffsets[i] = offsets is { Length: 8 } ? offsets[i] : 0;
+        ApplyEqToEngine();
+        RenderEqualizerSpline();
+        UpdateSignalPathUi();
+    }
+
+    private async Task<double[]?> GetAutoEqOffsetsAsync(string path)
+    {
+        if (autoEqCache.TryGetValue(path, out var cached)) return cached;
+        var offsets = await Task.Run(() => AutoEqAnalyzer.Analyze(path));
+        if (offsets is not null) autoEqCache[path] = offsets;
+        return offsets;
+    }
+
+    private async void QuickAutoEqBtn_Click(object sender, RoutedEventArgs e)
+    {
+        autoEqEnabled = !autoEqEnabled;
+        UpdateDspQuickButtons();
+        SaveLibraryStateInBackground();
+
+        if (!autoEqEnabled)
+        {
+            SetAutoEqOffsets(null);
+            return;
+        }
+
+        // Switched on mid-song: analyse what's playing now.
+        if (playingEntry is { IsRemote: false } current && !IsVideoEntry(current) && usingEqEngine)
+        {
+            int gen = playGeneration;
+            var offsets = await GetAutoEqOffsetsAsync(current.Source);
+            if (gen == playGeneration && autoEqEnabled) SetAutoEqOffsets(offsets);
+        }
+    }
+
     private bool isMiniPlayerMode;
     private bool isFullscreenVideo;
     private double savedWindowWidth = 1280;
@@ -269,7 +323,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         InitializeMenu();
-        eqEngine.SetGains(currentEqGains);
+        ApplyEqToEngine();
         eqEngine.PlaybackEnded += (_, _) =>
         {
             int gen = playGeneration;
@@ -1376,6 +1430,9 @@ public partial class MainWindow : Window
 
         QuickAutoLevelBtn.Content = eqEngine.AutoLevelEnabled ? "Auto-Level ✓" : "Auto-Level";
         QuickAutoLevelBtn.Foreground = eqEngine.AutoLevelEnabled ? activeBrush : normalBrush;
+
+        QuickAutoEqBtn.Content = autoEqEnabled ? "Auto-EQ ✓" : "Auto-EQ";
+        QuickAutoEqBtn.Foreground = autoEqEnabled ? activeBrush : normalBrush;
     }
 
     private void RowLikeButton_Click(object sender, RoutedEventArgs e)
@@ -1751,6 +1808,7 @@ public partial class MainWindow : Window
         eqEngine.TubeWarmthEnabled = state.TubeWarmthEnabled;
         eqEngine.CrossfeedEnabled = state.CrossfeedEnabled;
         eqEngine.AutoLevelEnabled = state.AutoLevelEnabled;
+        autoEqEnabled = state.AutoEqEnabled;
         autoCheckUpdates = state.AutoCheckUpdates;
         isRestoringOutputSettings = true; // don't save a half-loaded library while restoring these
         eqEngine.ExclusiveMode = state.ExclusiveMode;
@@ -1782,7 +1840,7 @@ public partial class MainWindow : Window
             EqPresetLabel.Text = state.EqPresetIndex < 0
                 ? "Preset: Custom Curve ▾"
                 : $"Preset: {EqPresets[currentEqPresetIndex].Name} ▾";
-            eqEngine.SetGains(currentEqGains);
+            ApplyEqToEngine();
             RenderEqualizerSpline();
             UpdateSignalPathUi();
         }
@@ -1857,6 +1915,7 @@ public partial class MainWindow : Window
             TubeWarmthEnabled = eqEngine.TubeWarmthEnabled,
             CrossfeedEnabled = eqEngine.CrossfeedEnabled,
             AutoLevelEnabled = eqEngine.AutoLevelEnabled,
+            AutoEqEnabled = autoEqEnabled,
             ExclusiveMode = eqEngine.ExclusiveMode,
             AutoCheckUpdates = autoCheckUpdates,
             OutputDeviceId = eqEngine.SelectedDeviceId ?? ""
@@ -2035,7 +2094,7 @@ public partial class MainWindow : Window
         currentEqPresetIndex = (currentEqPresetIndex + 1) % EqPresets.Length;
         Array.Copy(EqPresets[currentEqPresetIndex].Gains, currentEqGains, currentEqGains.Length);
         EqPresetLabel.Text = $"Preset: {EqPresets[currentEqPresetIndex].Name} ▾";
-        eqEngine.SetGains(currentEqGains);
+        ApplyEqToEngine();
         RenderEqualizerSpline();
         UpdateSignalPathUi();
         SaveLibraryStateInBackground();
@@ -2074,12 +2133,14 @@ public partial class MainWindow : Window
         double usableHalf = Math.Max(10, midY - 8);
         double gainDb = Math.Clamp((midY - pos.Y) / usableHalf * 10.0, -10.0, 10.0);
 
-        currentEqGains[band] = Math.Round(gainDb, 1);
+        // The dragged point is where the curve should end up, so the user's own part excludes the Auto-EQ offset.
+        double shown = Math.Round(gainDb, 1);
+        currentEqGains[band] = Math.Round(shown - autoEqOffsets[band], 1);
         currentEqPresetIndex = -1;
-        string sign = currentEqGains[band] >= 0 ? "+" : "";
-        EqPresetLabel.Text = $"{EqFreqNames[band]}Hz: {sign}{currentEqGains[band]:0.0}dB ▾";
+        string sign = shown >= 0 ? "+" : "";
+        EqPresetLabel.Text = $"{EqFreqNames[band]}Hz: {sign}{shown:0.0}dB ▾";
 
-        eqEngine.SetGains(currentEqGains);
+        ApplyEqToEngine();
         RenderEqualizerSpline();
         UpdateSignalPathUi();
     }
@@ -2112,7 +2173,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < count; i++)
         {
             double x = stepX * (i + 0.5);
-            double normalized = Math.Clamp(currentEqGains[i] / 10.0, -1.0, 1.0);
+            double normalized = Math.Clamp((currentEqGains[i] + autoEqOffsets[i]) / 10.0, -1.0, 1.0);
             double y = midY - normalized * (midY - 8);
             points[i] = new Point(x, y);
 
@@ -2411,6 +2472,7 @@ public partial class MainWindow : Window
         VideoSurface.Close();
         eqEngine.StopAndClose();
         ResetPlayback();
+        if (autoEqOffsets.Any(o => o != 0)) SetAutoEqOffsets(null); // previous song's tuning doesn't carry over
 
         playingEntry = entry;
         currentIndex = IndexOfEntry(entry);
@@ -2509,6 +2571,17 @@ public partial class MainWindow : Window
         }
 
         bool tryDspAudio = !entry.IsRemote && !IsVideoEntry(entry);
+
+        // Auto-EQ: listen to the song first so it starts with its own tuning.
+        if (tryDspAudio && autoEqEnabled)
+        {
+            int eqGen = playGeneration;
+            NowPlaying.Text = $"🎚 Tuning EQ for {entry.DisplayTitle}…";
+            var offsets = await GetAutoEqOffsetsAsync(entry.Source);
+            if (eqGen != playGeneration) return;
+            SetAutoEqOffsets(offsets);
+        }
+
         if (tryDspAudio && eqEngine.TryOpenAndPlay(entry.Source))
         {
             usingEqEngine = true;
