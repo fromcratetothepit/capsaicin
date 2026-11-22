@@ -230,7 +230,7 @@
                                 BorderBrush="{DynamicResource Accent}" BorderThickness="1" CornerRadius="7" Padding="8" Margin="0,4,0,4">
                             <StackPanel>
                                 <TextBlock Text="1-CLICK HI-FI RADIO TUNER" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource Accent}" Margin="0,0,0,3"/>
-                                <ComboBox x:Name="RadioPresetCombo" FontSize="11" Margin="0,0,0,6" SelectionChanged="RadioPresetCombo_SelectionChanged"/>
+                                <ComboBox x:Name="RadioPresetCombo" DisplayMemberPath="DisplayLabel" FontSize="11" Margin="0,0,0,6" SelectionChanged="RadioPresetCombo_SelectionChanged"/>
                                 <TextBlock Text="OR CUSTOM STREAM URL" FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Muted}" Margin="0,0,0,2"/>
                                 <TextBox x:Name="StreamUrlBox" Text="http://stream.radioparadise.com/aac-320" Padding="6,4" FontSize="11" Margin="0,0,0,4"/>
                                 <Grid>
@@ -636,6 +636,7 @@
                                 <ListBox x:Name="AlbumGridList" Background="Transparent" BorderThickness="0"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          SelectionChanged="AlbumGridList_SelectionChanged"
+                                         PreviewMouseLeftButtonUp="AlbumGridList_MouseUp"
                                          MouseDoubleClick="AlbumGridList_DoubleClick">
                                     <ListBox.ItemsPanel>
                                         <ItemsPanelTemplate>
@@ -789,7 +790,7 @@
                         <Border x:Name="SignalPathPanel" HorizontalAlignment="Right" VerticalAlignment="Top" Width="356" Margin="0,12,12,12"
                                 Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Accent}" BorderThickness="1.2"
                                 CornerRadius="10" Padding="15" Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="440">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
                                         <Button DockPanel.Dock="Right" Content="✕" Padding="6,2" FontSize="11" Click="ToggleSignalPath_Click"/>
@@ -812,7 +813,7 @@
                                                        FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,6"/>
 
                                             <ListBox x:Name="NetworkDevicesList" Background="{DynamicResource Ink}" BorderBrush="{DynamicResource Stroke}"
-                                                     BorderThickness="1" MaxHeight="115" Margin="0,0,0,6"
+                                                     BorderThickness="1" MaxHeight="190" Margin="0,0,0,6"
                                                      SelectionChanged="NetworkDevicesList_SelectionChanged">
                                                 <ListBox.ItemTemplate>
                                                     <DataTemplate>

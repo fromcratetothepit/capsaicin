@@ -21,7 +21,11 @@ public partial class MainWindow : Window
 
     private sealed record CastZoneItem(NetworkRenderer? Renderer, string DisplayLabel);
 
-    private sealed record RadioPresetOption(string DisplayLabel, string StationName, string StreamUrl);
+    private sealed record RadioPresetOption(string DisplayLabel, string StationName, string StreamUrl)
+    {
+        // The themed ComboBox template ignores DisplayMemberPath, so show the label via ToString.
+        public override string ToString() => DisplayLabel;
+    }
 
     private sealed record ThemePalette(
         string Name,
@@ -1653,12 +1657,25 @@ public partial class MainWindow : Window
 
     private void UpdateSignalPathUi()
     {
-        string codec = playingEntry is not null && !playingEntry.IsRemote
-            ? playingEntry.Extension.TrimStart('.').ToUpperInvariant()
-            : "FLAC / PCM";
+        string codec = playingEntry is null
+            ? "FLAC / PCM"
+            : playingEntry.IsRemote
+                ? "Internet radio · " + NetworkCastEngine.DescribeStreamFormat(playingEntry.Source)
+                : playingEntry.Extension.TrimStart('.').ToUpperInvariant();
         int bits = trackDetails?.BitsPerSample ?? 24;
         int rate = trackDetails?.SampleRate ?? 44100;
         int ch = trackDetails?.Channels ?? 2;
+
+        if (playingEntry is { IsRemote: true } stream && castEngine.ActiveRenderer is { } radioTarget && usingNetworkCast)
+        {
+            SignalQualityBadge.Text = $"Signal Path: Direct Stream → {radioTarget.FriendlyName}";
+            SignalSourceText.Text = $"Internet radio · {NetworkCastEngine.DescribeStreamFormat(stream.Source)}";
+            SignalDspText.Text = $"None: {radioTarget.FriendlyName} pulls the stream from the station itself (PC EQ/DSP not applied)";
+            SignalOutputText.Text = $"📡 {radioTarget.FriendlyName} ({radioTarget.HostIp}) · UPnP/DLNA";
+            SignalHeaderText.Text = $"Play On: {radioTarget.FriendlyName} ▾";
+            HeroSignalText.Text = $"📡 {radioTarget.FriendlyName}";
+            return;
+        }
 
         if (castEngine.ActiveRenderer is { } netRenderer)
         {
@@ -2423,6 +2440,30 @@ public partial class MainWindow : Window
             : $"{entry.DisplayArtist} — {entry.DisplayTitle}";
         VideoPlaceholder.Text = "Opening " + entry.DisplayTitle + "…";
 
+        bool isRemoteVideo = entry.IsRemote && entry.Source.Contains("/Videos/", StringComparison.OrdinalIgnoreCase);
+        if (entry.IsRemote && !isRemoteVideo && castEngine.ActiveRenderer is { } radioRenderer)
+        {
+            // Radio/streams: hand the station URL straight to the WiiM so it tunes in itself.
+            int castGen = playGeneration;
+            NowPlaying.Text = $"📡 Sending {entry.DisplayTitle} to {radioRenderer.FriendlyName}…";
+            string station = entry.DisplayTitle.Replace("🌐", "").Trim();
+            bool radioOk = await castEngine.CastStreamUrlAsync(entry.Source, station);
+            if (castGen != playGeneration) return;
+            if (radioOk)
+            {
+                usingNetworkCast = true;
+                mediaOpened = true;
+                isPlaying = true;
+                Seek.IsEnabled = false;
+                NowPlaying.Text = $"📡 {radioRenderer.FriendlyName}: 📻 {station}";
+                UpdateSignalPathUi();
+                await PopulateAudioHeroMetadataAsync(entry);
+                return;
+            }
+
+            CastStatusText.Text = $"{radioRenderer.FriendlyName} didn't accept the stream; playing on this PC instead. {castEngine.LastCastError}";
+        }
+
         if (!entry.IsRemote && castEngine.ActiveRenderer is { } netRenderer)
         {
             usingNetworkCast = true;
@@ -2444,7 +2485,7 @@ public partial class MainWindow : Window
             }
 
             usingNetworkCast = false;
-            CastStatusText.Text = $"Could not stream to {netRenderer.FriendlyName}; playing on local PC.";
+            CastStatusText.Text = $"Could not stream to {netRenderer.FriendlyName}; playing on this PC instead. {castEngine.LastCastError}";
         }
 
         bool isJellyfinVideo = entry.IsRemote && entry.Source.Contains("/Videos/", StringComparison.OrdinalIgnoreCase);
@@ -2464,6 +2505,7 @@ public partial class MainWindow : Window
                 await PopulateAudioHeroMetadataAsync(entry);
                 return;
             }
+            lastStreamError = eqEngine.LastStreamError;
         }
 
         bool tryDspAudio = !entry.IsRemote && !IsVideoEntry(entry);
@@ -2485,6 +2527,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (closed || !ReferenceEquals(playingEntry, entry)) return;
         usingEqEngine = false;
         VideoSurface.Source = new Uri(entry.Source, UriKind.Absolute);
         VideoSurface.Volume = Math.Min(1.0, Volume.Value / 100.0);
@@ -2737,12 +2780,45 @@ public partial class MainWindow : Window
     private void AlbumGridList_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (AlbumGridList.SelectedItem is not AlbumGroup album) return;
+        ShowAlbumInSidebar(album);
+    }
+
+    // Clicking an album that is already highlighted doesn't raise SelectionChanged, so the left
+    // panel stayed on whatever it showed before. Re-apply the album filter on mouse-up in that case.
+    private void AlbumGridList_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        var src = e.OriginalSource as DependencyObject;
+        while (src is not null && src is not ListBoxItem)
+            src = src is Visual or System.Windows.Media.Media3D.Visual3D ? VisualTreeHelper.GetParent(src) : LogicalTreeHelper.GetParent(src);
+        if (src is not ListBoxItem { DataContext: AlbumGroup album }) return;
+
+        bool alreadyShown = sidebarMode == SidebarMode.Tracks &&
+            activePlaylistFilter is null &&
+            string.Equals(activeAlbumFilter, album.AlbumTitle, StringComparison.OrdinalIgnoreCase) &&
+            MediaList.Items.Count > 0;
+        if (!alreadyShown) ShowAlbumInSidebar(album);
+    }
+
+    private void ShowAlbumInSidebar(AlbumGroup album)
+    {
         activeAlbumFilter = album.AlbumTitle;
         activeArtistFilter = null;
         activePlaylistFilter = null;
         sidebarMode = SidebarMode.Tracks;
         UpdateSidebarTabStyles();
         RefreshLibrary();
+
+        // A leftover search or format filter (FLAC only, Duplicates, ...) can hide the whole album.
+        if (MediaList.Items.Count == 0)
+        {
+            bool changed = false;
+            if (!string.IsNullOrEmpty(SearchBox.Text)) { SearchBox.Text = ""; changed = true; }
+            if (FormatFilter.SelectedIndex > 0) { FormatFilter.SelectedIndex = 0; changed = true; }
+            if (changed) RefreshLibrary();
+        }
+
+        if (MediaList.Items.Count > 0)
+            MediaList.ScrollIntoView(MediaList.Items[0]);
     }
 
     private void AlbumGridList_DoubleClick(object sender, MouseButtonEventArgs e)
@@ -3085,11 +3161,21 @@ public partial class MainWindow : Window
         if (isPlaying && allEntries.Count > 0) Next();
     }
 
+    private string lastStreamError = "";
+
     private void VideoSurface_MediaFailed(object sender, ExceptionRoutedEventArgs e)
     {
+        // A late failure from a previously closed MediaElement source must not wipe out
+        // audio that the DSP engine / cast target is now playing.
+        if (usingEqEngine || usingNetworkCast || eqEngine.IsActive) return;
+
+        bool wasStream = playingEntry?.IsRemote == true;
+        string openError = eqEngine.LastOpenError;
         VideoSurface.Close();
         ResetPlayback();
-        VideoPlaceholder.Text = "Windows could not play this file.";
+        VideoPlaceholder.Text = wasStream
+            ? "Couldn't tune in to this station." + (string.IsNullOrWhiteSpace(lastStreamError) ? "" : "\n" + lastStreamError)
+            : "Windows could not play this file." + (string.IsNullOrWhiteSpace(openError) ? "" : "\n" + openError);
         NowPlaying.Text = currentIndex >= 0 && currentIndex < allEntries.Count
             ? "Playback failed · " + allEntries[currentIndex].DisplayTitle
             : "Playback failed";

@@ -38,6 +38,9 @@ internal sealed class AudioEqualizerEngine : IDisposable
     private bool exclusiveActive;
     private bool exclusiveMode;
     private bool disposed;
+    private readonly object engineLock = new();
+    private int openVersion; // bumped by every StopAndClose so in-flight opens can detect they were superseded
+    public string LastOpenError { get; private set; } = "";
 
     /// <summary>When true, playback takes over the DAC with WASAPI Exclusive at the file's own sample rate,
     /// bypassing the Windows mixer (no resampling, no system sounds mixed in).</summary>
@@ -52,6 +55,7 @@ internal sealed class AudioEqualizerEngine : IDisposable
 
     /// <summary>Why exclusive mode wasn't used for the current track (empty when it was, or wasn't requested).</summary>
     public string ExclusiveFallbackReason { get; private set; } = "";
+    public string LastStreamError { get; private set; } = "";
 
     public event EventHandler? PlaybackEnded;
 
@@ -265,55 +269,87 @@ internal sealed class AudioEqualizerEngine : IDisposable
     /// <summary>Opens a network stream (internet radio / Jellyfin audio) through Media Foundation and plays it through the EQ + WASAPI chain.</summary>
     public bool TryOpenStreamAndPlay(string url)
     {
-        StopAndClose();
-        try
-        {
-            streamReader = new MediaFoundationReader(url);
-            streamVolume = new NAudio.Wave.SampleProviders.VolumeSampleProvider(streamReader.ToSampleProvider())
-            {
-                Volume = Math.Min(1f, volume)
-            };
-            eqProvider = new EqualizerSampleProvider(streamVolume, BandFrequencies, gainsDb)
-            {
-                Bypass = bitPerfectBypass,
-                TubeWarmth = tubeWarmthEnabled,
-                Crossfeed = crossfeedEnabled,
-                AutoLevel = autoLevelEnabled,
-                OverdriveGain = volume > 1f ? 1f + (volume - 1f) * 1.45f : 1f
-            };
-
-            StartOutput(eqProvider, hookPlaybackStopped: false);
-            return true;
-        }
-        catch
+        int version;
+        lock (engineLock)
         {
             StopAndClose();
+            version = openVersion;
+        }
+
+        MediaFoundationReader? reader = null;
+        try
+        {
+            // The slow network connect happens outside the lock so Skip/Stop on the UI thread never blocks.
+            reader = new MediaFoundationReader(url);
+            lock (engineLock)
+            {
+                if (disposed || version != openVersion)
+                {
+                    reader.Dispose();
+                    LastStreamError = "Superseded by a newer playback request";
+                    return false;
+                }
+
+                streamReader = reader;
+                streamVolume = new NAudio.Wave.SampleProviders.VolumeSampleProvider(reader.ToSampleProvider())
+                {
+                    Volume = Math.Min(1f, volume)
+                };
+                eqProvider = new EqualizerSampleProvider(streamVolume, BandFrequencies, gainsDb)
+                {
+                    Bypass = bitPerfectBypass,
+                    TubeWarmth = tubeWarmthEnabled,
+                    Crossfeed = crossfeedEnabled,
+                    AutoLevel = autoLevelEnabled,
+                    OverdriveGain = volume > 1f ? 1f + (volume - 1f) * 1.45f : 1f
+                };
+
+                StartOutput(eqProvider, hookPlaybackStopped: false);
+                LastStreamError = "";
+                return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            LastStreamError = ex.Message;
+            System.Diagnostics.Debug.WriteLine("Capsaicin stream open failed: " + ex);
+            lock (engineLock)
+            {
+                if (version == openVersion) StopAndClose();
+                else { try { reader?.Dispose(); } catch { } }
+            }
             return false;
         }
     }
 
     public bool TryOpenAndPlay(string filePath)
     {
-        StopAndClose();
-        try
-        {
-            audioReader = new AudioFileReader(filePath) { Volume = Math.Min(1f, volume) };
-            eqProvider = new EqualizerSampleProvider(audioReader, BandFrequencies, gainsDb)
-            {
-                Bypass = bitPerfectBypass,
-                TubeWarmth = tubeWarmthEnabled,
-                Crossfeed = crossfeedEnabled,
-                AutoLevel = autoLevelEnabled,
-                OverdriveGain = volume > 1f ? 1f + (volume - 1f) * 1.45f : 1f
-            };
-
-            StartOutput(eqProvider, hookPlaybackStopped: true);
-            return true;
-        }
-        catch
+        lock (engineLock)
         {
             StopAndClose();
-            return false;
+            try
+            {
+                audioReader = new AudioFileReader(filePath) { Volume = Math.Min(1f, volume) };
+                eqProvider = new EqualizerSampleProvider(audioReader, BandFrequencies, gainsDb)
+                {
+                    Bypass = bitPerfectBypass,
+                    TubeWarmth = tubeWarmthEnabled,
+                    Crossfeed = crossfeedEnabled,
+                    AutoLevel = autoLevelEnabled,
+                    OverdriveGain = volume > 1f ? 1f + (volume - 1f) * 1.45f : 1f
+                };
+
+                StartOutput(eqProvider, hookPlaybackStopped: true);
+                LastOpenError = "";
+                return true;
+            }
+            catch (Exception ex)
+            {
+                LastOpenError = ex.Message;
+                System.Diagnostics.Debug.WriteLine("Capsaicin file open failed: " + ex);
+                StopAndClose();
+                return false;
+            }
         }
     }
 
@@ -459,26 +495,30 @@ internal sealed class AudioEqualizerEngine : IDisposable
 
     public void StopAndClose()
     {
-        exclusiveActive = false;
-        if (outputDevice is not null)
+        lock (engineLock)
         {
-            outputDevice.PlaybackStopped -= OnPlaybackStopped;
-            try { outputDevice.Stop(); } catch { }
-            outputDevice.Dispose();
-            outputDevice = null;
+            openVersion++;
+            exclusiveActive = false;
+            if (outputDevice is not null)
+            {
+                outputDevice.PlaybackStopped -= OnPlaybackStopped;
+                try { outputDevice.Stop(); } catch { }
+                try { outputDevice.Dispose(); } catch { }
+                outputDevice = null;
+            }
+            if (audioReader is not null)
+            {
+                try { audioReader.Dispose(); } catch { }
+                audioReader = null;
+            }
+            if (streamReader is not null)
+            {
+                try { streamReader.Dispose(); } catch { }
+                streamReader = null;
+            }
+            streamVolume = null;
+            eqProvider = null;
         }
-        if (audioReader is not null)
-        {
-            audioReader.Dispose();
-            audioReader = null;
-        }
-        if (streamReader is not null)
-        {
-            try { streamReader.Dispose(); } catch { }
-            streamReader = null;
-        }
-        streamVolume = null;
-        eqProvider = null;
     }
 
     private void OnPlaybackStopped(object? sender, StoppedEventArgs e)
