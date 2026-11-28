@@ -41,6 +41,8 @@ The app was once called "Strugglz Media". That name only survives in migration c
 - `CdRipperEngine.cs`, `CdRipperWindow.xaml(.cs)`: bit-for-bit CD ripper with CRC verification.
 - `JellyfinClient.cs`, `JellyfinDialog.xaml(.cs)`: Jellyfin connector. The API key is held in memory only and never written to disk.
 - `PhoneRemoteServer.cs`: phone remote served over the local network.
+- `MainWindow.Home.cs`: the Axon-style home screen (`HomePanel`) shown on the idle stage. It follows `VideoPlaceholderPanel` visibility (deferred, and only while `playingEntry` is null) and hides `PotVlcDeck` while up. Rows: Jump Back In (`recentPaths`, saved as `RecentPaths`), Heavy Rotation, Rediscover, Radio & Live TV.
+- `IptvClient.cs`, `IptvDialog.xaml(.cs)`, `MainWindow.Iptv.cs`: Live TV from M3U playlists and Xtream Codes. Entries are remote `MediaEntry`s whose titles start with 📺 (live TV), 📻 (radio) or 🎬 (movie); `MediaEntry.Group` holds the channel group. Kept in memory only (Xtream URLs contain the password). Capsaicin ships no channels.
 - `installer\SetupProgram.cs`: one exe that acts as the installer, uninstaller and silent updater. It's compiled with the .NET Framework `csc.exe`, so it must stay **C# 5 compatible** (no string interpolation, no `?.`).
 - `installer\Build-Installer.ps1`: packs the published app into `dist\Capsaicin-Setup.exe` and `dist\Uninstall-Capsaicin.exe`.
 

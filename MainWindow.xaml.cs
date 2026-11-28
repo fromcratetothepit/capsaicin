@@ -353,6 +353,7 @@ public partial class MainWindow : Window
         UpdateDspQuickButtons();
         UpdateSidebarTabStyles();
         RefreshLibrary();
+        InitializeHome();
         SetupPhoneRemoteServer();
 
         uiTimer.Tick += UiTimer_Tick;
@@ -1905,6 +1906,9 @@ public partial class MainWindow : Window
         foreach (var kv in state.ResumePositionsSeconds)
             resumePositions[kv.Key] = kv.Value;
 
+        recentPaths.Clear();
+        recentPaths.AddRange(state.RecentPaths.Take(MaxRecentPaths));
+
         foreach (var kv in state.SavedStreams)
         {
             // Nightride FM's old .m4a (AAC) link doesn't play through Media Foundation; use their official MP3 stream.
@@ -1957,6 +1961,7 @@ public partial class MainWindow : Window
             LikedTrackPaths = likedPaths.ToList(),
             PlayCounts = new Dictionary<string, int>(playCounts, StringComparer.OrdinalIgnoreCase),
             ResumePositionsSeconds = new Dictionary<string, double>(resumePositions, StringComparer.OrdinalIgnoreCase),
+            RecentPaths = recentPaths.ToList(),
             SavedStreams = new Dictionary<string, string>(savedStreams, StringComparer.OrdinalIgnoreCase),
             Volume = Volume.Value,
             IsShuffle = isShuffle,
@@ -2057,6 +2062,7 @@ public partial class MainWindow : Window
         AlbumBrowserSubtitle.Text = allAlbums.Count > 0
             ? $"Showing {allAlbums.Count:N0} albums across {allArtists.Count:N0} artists · Click an album to view tracks or double-click to play"
             : "Add your music folder to browse albums by cover art";
+        QueueHomeUpdate();
     }
 
     private void BuildMeters()
@@ -2545,6 +2551,7 @@ public partial class MainWindow : Window
         if (!entry.IsRemote)
         {
             playCounts[entry.Source] = playCounts.GetValueOrDefault(entry.Source, 0) + 1;
+            RememberRecent(entry);
 
             // Auto-check for companion .SRT or .VTT subtitle file
             string? companionSub = VideoCinemaEngine.FindCompanionSubtitleFile(entry.Source);
@@ -2594,13 +2601,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool isRemoteVideo = entry.IsRemote && entry.Source.Contains("/Videos/", StringComparison.OrdinalIgnoreCase);
+        bool isRemoteVideo = entry.IsRemote &&
+            (entry.Source.Contains("/Videos/", StringComparison.OrdinalIgnoreCase) || IptvClient.IsIptvVideoEntry(entry));
         if (entry.IsRemote && !isRemoteVideo && castEngine.ActiveRenderer is { } radioRenderer)
         {
             // Radio/streams: hand the station URL straight to the WiiM so it tunes in itself.
             int castGen = playGeneration;
             NowPlaying.Text = $"📡 Sending {entry.DisplayTitle} to {radioRenderer.FriendlyName}…";
-            string station = entry.DisplayTitle.Replace("🌐", "").Trim();
+            string station = entry.DisplayTitle.Replace("🌐", "").Replace("📻", "").Trim();
             bool radioOk = await castEngine.CastStreamUrlAsync(entry.Source, station);
             if (castGen != playGeneration) return;
             if (radioOk)
@@ -2642,8 +2650,8 @@ public partial class MainWindow : Window
             CastStatusText.Text = $"Could not stream to {netRenderer.FriendlyName}; playing on this PC instead. {castEngine.LastCastError}";
         }
 
-        bool isJellyfinVideo = entry.IsRemote && entry.Source.Contains("/Videos/", StringComparison.OrdinalIgnoreCase);
-        if (entry.IsRemote && !isJellyfinVideo)
+        // Jellyfin videos and IPTV live TV / movies skip the audio engine and go straight to the video surface.
+        if (entry.IsRemote && !isRemoteVideo)
         {
             int streamGen = playGeneration;
             NowPlaying.Text = $"📻 Tuning in: {entry.DisplayTitle}…";
@@ -3336,10 +3344,16 @@ public partial class MainWindow : Window
         if (usingEqEngine || usingNetworkCast || eqEngine.IsActive) return;
 
         bool wasStream = playingEntry?.IsRemote == true;
+        bool wasIptvVideo = playingEntry is { } failedEntry && IptvClient.IsIptvVideoEntry(failedEntry);
+        bool wasHls = wasIptvVideo && IptvClient.IsHls(playingEntry!.Source);
         string openError = eqEngine.LastOpenError;
         VideoSurface.Close();
         ResetPlayback();
-        VideoPlaceholder.Text = wasStream
+        VideoPlaceholder.Text = wasIptvVideo
+            ? "Couldn't open this channel." + (wasHls
+                ? "\nIt's an HLS (.m3u8) stream, which Windows' built-in player can't open yet."
+                : "\nThe provider may be offline, or Windows' built-in player doesn't support this stream format.")
+            : wasStream
             ? "Couldn't tune in to this station." + (string.IsNullOrWhiteSpace(lastStreamError) ? "" : "\n" + lastStreamError)
             : "Windows could not play this file." + (string.IsNullOrWhiteSpace(openError) ? "" : "\n" + openError);
         NowPlaying.Text = currentIndex >= 0 && currentIndex < allEntries.Count
@@ -3549,6 +3563,7 @@ public partial class MainWindow : Window
                 "video" => IsVideoEntry(entry),
                 "duplicates" => duplicateSet is not null && duplicateSet.Contains(entry),
                 "jellyfin" => IsJellyfinEntry(entry),
+                "iptv" => IptvClient.IsIptvEntry(entry),
                 _ => HasFormat(entry, filterTag)
             };
             if (!formatMatch) return false;
@@ -3570,7 +3585,8 @@ public partial class MainWindow : Window
             if (string.IsNullOrEmpty(search)) return true;
             return entry.LibraryRowText.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                    entry.DisplayArtist.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-                   entry.FolderAlbum.Contains(search, StringComparison.OrdinalIgnoreCase);
+                   entry.FolderAlbum.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                   entry.Group.Contains(search, StringComparison.OrdinalIgnoreCase);
         }).ToList();
 
         var selected = MediaList.SelectedItem;
@@ -3584,6 +3600,7 @@ public partial class MainWindow : Window
         Mp4Format.Content = $"MP4 / Video ({allEntries.Count(IsVideoEntry):N0})";
         DuplicatesFormat.Content = $"🔍 Duplicates ({duplicateList.Count:N0})";
         JellyfinFormat.Content = $"☁ Jellyfin ({allEntries.Count(IsJellyfinEntry):N0})";
+        IptvFormat.Content = $"📺 Live TV ({allEntries.Count(IptvClient.IsIptvEntry):N0})";
         LibrarySummary.Text = $"Showing {visible.Count:N0} of {allEntries.Count:N0} items";
         LibraryFooterCount.Text = $"{visible.Count:N0} items";
     }

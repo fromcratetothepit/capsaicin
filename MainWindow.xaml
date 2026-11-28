@@ -26,6 +26,7 @@
             <MenuItem Header="_Add Music / Video Folder…" Click="Folder_Click"/>
             <MenuItem Header="Open _Stream / Radio URL…" Click="ToggleStreamUrlBar_Click"/>
             <MenuItem Header="Connect _Jellyfin Server…" Click="Jellyfin_Click"/>
+            <MenuItem Header="Add _Live TV (M3U / Xtream)…" Click="Iptv_Click"/>
             <Separator/>
             <MenuItem Header="_Rip Audio CD…" Click="OpenCdRipper_Click"/>
             <MenuItem Header="Export Current Track to _Car USB…" Click="ExportCurrentTrackCarUsb_Click"/>
@@ -185,6 +186,7 @@
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
                             <Button Grid.Row="0" Grid.Column="0" Style="{StaticResource SidebarButtonStyle}" Padding="6,4" Margin="0,2,2,2" Click="OpenFile_Click"
@@ -241,6 +243,17 @@
                                               Data="M8,2 L15,14 H1 Z M8,7 L11,12 H5 Z"/>
                                     </Border>
                                     <TextBlock Text="Connect Jellyfin Server" FontSize="11.5" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+
+                            <Button Grid.Row="3" Grid.Column="0" Grid.ColumnSpan="2" Style="{StaticResource SidebarButtonStyle}" Padding="6,4" Margin="0,2,0,2" Click="Iptv_Click"
+                                    ToolTip="Add Live TV from an M3U playlist or an Xtream Codes login" AutomationProperties.Name="Add Live TV">
+                                <StackPanel Orientation="Horizontal">
+                                    <Border Width="20" Height="20" CornerRadius="5" Background="#25FF8A5C" BorderBrush="#55FF8A5C" BorderThickness="1" Margin="0,0,7,0">
+                                        <Path Width="11" Height="11" Stretch="Uniform" Stroke="#FFB38F" StrokeThickness="1.4" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              Data="M1,4 H15 V13 H1 Z M5,1 L8,4 L11,1 M5,15 H11"/>
+                                    </Border>
+                                    <TextBlock Text="Live TV (M3U / Xtream)" FontSize="11.5" FontWeight="Medium" Foreground="#EEF5FA" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </Grid>
@@ -301,6 +314,7 @@
                             <ComboBoxItem x:Name="Mp4Format" Content="MP4 / Video (0)" Tag="video"/>
                             <ComboBoxItem x:Name="DuplicatesFormat" Content="🔍 Duplicates (0)" Tag="duplicates"/>
                              <ComboBoxItem x:Name="JellyfinFormat" Content="Jellyfin (0)" Tag="jellyfin"/>
+                            <ComboBoxItem x:Name="IptvFormat" Content="📺 Live TV (0)" Tag="iptv"/>
                         </ComboBox>
 
 
@@ -762,6 +776,99 @@
                                 </Grid>
                             </DockPanel>
                         </Border>
+
+                        <!-- Home Screen (Axon-style rows), shown on the idle stage. Driven by MainWindow.Home.cs -->
+                        <Grid x:Name="HomePanel" Visibility="Collapsed" Background="{DynamicResource Ink}">
+                            <Border Background="{DynamicResource Panel}">
+                                <ScrollViewer x:Name="HomeScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="22,18,10,12">
+                                    <StackPanel>
+                                        <DockPanel Margin="0,0,12,14">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="▶  Shuffle Library" Click="HomeShuffleAll_Click" Padding="14,7" FontSize="12" FontWeight="SemiBold" Margin="0,0,8,0"
+                                                        BorderBrush="{DynamicResource Accent}"/>
+                                                <Button Content="Browse Albums" Click="HomeBrowseAlbums_Click" Padding="14,7" FontSize="12"/>
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock x:Name="HomeGreeting" Text="Good evening" FontSize="24" FontWeight="Bold" Foreground="#F3F8FB"/>
+                                                <TextBlock x:Name="HomeSummary" FontSize="12" Foreground="{DynamicResource Muted}" Margin="1,3,0,0"/>
+                                                <TextBlock Text="{Binding Text, ElementName=VideoPlaceholder}" FontSize="11.5" Foreground="{DynamicResource AccentWarm}"
+                                                           Margin="1,2,0,0" TextTrimming="CharacterEllipsis"/>
+                                            </StackPanel>
+                                        </DockPanel>
+
+                                        <ItemsControl x:Name="HomeRows">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,0,16">
+                                                        <StackPanel Orientation="Horizontal" Margin="2,0,0,8">
+                                                            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="Bold" Foreground="#EEF5FA"/>
+                                                            <TextBlock Text="{Binding Hint}" FontSize="11.5" Foreground="{DynamicResource Muted}" Margin="10,0,0,1" VerticalAlignment="Bottom"/>
+                                                        </StackPanel>
+                                                        <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                                                      PreviewMouseWheel="HomeRowScroller_PreviewMouseWheel" Padding="0,0,0,6">
+                                                            <ItemsControl ItemsSource="{Binding Tiles}">
+                                                                <ItemsControl.ItemsPanel>
+                                                                    <ItemsPanelTemplate>
+                                                                        <StackPanel Orientation="Horizontal"/>
+                                                                    </ItemsPanelTemplate>
+                                                                </ItemsControl.ItemsPanel>
+                                                                <ItemsControl.ItemTemplate>
+                                                                    <DataTemplate>
+                                                                        <Button Click="HomeTile_Click" Cursor="Hand" Margin="0,0,12,0" ToolTip="{Binding Title}" Focusable="True">
+                                                                            <Button.Template>
+                                                                                <ControlTemplate TargetType="Button">
+                                                                                    <Border x:Name="Card" Width="148" Background="Transparent" BorderBrush="Transparent" BorderThickness="1.2" CornerRadius="12" Padding="7">
+                                                                                        <StackPanel>
+                                                                                            <Border x:Name="Art" Width="132" Height="132" CornerRadius="9" Background="#0F171F"
+                                                                                                    BorderBrush="#22FFFFFF" BorderThickness="1" ClipToBounds="True">
+                                                                                                <Grid>
+                                                                                                    <Border Width="38" Height="38" CornerRadius="19" ClipToBounds="True" Opacity="0.55">
+                                                                                                        <Image Source="pack://application:,,,/CapsaicinLogo.jpg" Stretch="UniformToFill"/>
+                                                                                                    </Border>
+                                                                                                    <Border x:Name="GlyphBack" Visibility="Collapsed" Background="{DynamicResource Surface}">
+                                                                                                        <TextBlock Text="{Binding Glyph}" FontSize="46" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                                                                    </Border>
+                                                                                                    <Image Source="{Binding Album.Cover}" Stretch="UniformToFill"/>
+                                                                                                    <Border x:Name="PlayBadge" Width="36" Height="36" CornerRadius="18" Background="{DynamicResource SpiceBrush}"
+                                                                                                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,8,8" Opacity="0">
+                                                                                                        <Path Data="M0,0 L9,5.5 L0,11 Z" Fill="White" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="2,0,0,0"/>
+                                                                                                    </Border>
+                                                                                                </Grid>
+                                                                                            </Border>
+                                                                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" Foreground="#F0F6FA"
+                                                                                                       Margin="2,8,2,1" TextTrimming="CharacterEllipsis"/>
+                                                                                            <TextBlock Text="{Binding Subtitle}" FontSize="11" Foreground="{DynamicResource Muted}"
+                                                                                                       Margin="2,0,2,0" TextTrimming="CharacterEllipsis"/>
+                                                                                        </StackPanel>
+                                                                                    </Border>
+                                                                                    <ControlTemplate.Triggers>
+                                                                                        <DataTrigger Binding="{Binding HasGlyph}" Value="True">
+                                                                                            <Setter TargetName="GlyphBack" Property="Visibility" Value="Visible"/>
+                                                                                        </DataTrigger>
+                                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                                            <Setter TargetName="Card" Property="Background" Value="#14FFFFFF"/>
+                                                                                            <Setter TargetName="Art" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                                                                            <Setter TargetName="PlayBadge" Property="Opacity" Value="1"/>
+                                                                                        </Trigger>
+                                                                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                                            <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                                                                        </Trigger>
+                                                                                    </ControlTemplate.Triggers>
+                                                                                </ControlTemplate>
+                                                                            </Button.Template>
+                                                                        </Button>
+                                                                    </DataTemplate>
+                                                                </ItemsControl.ItemTemplate>
+                                                            </ItemsControl>
+                                                        </ScrollViewer>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
 
                         <!-- Empty State Placeholder -->
                         <StackPanel x:Name="VideoPlaceholderPanel" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,0,0,30" IsHitTestVisible="False">

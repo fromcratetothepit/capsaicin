@@ -13,3 +13,7 @@ installer/payload.zip
 
 # Backups
 *.bak
+backups/
+
+# Personal music-library cleanup scripts (paths specific to this PC)
+MusicCleanup/

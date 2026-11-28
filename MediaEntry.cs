@@ -19,6 +19,9 @@ public sealed record MediaEntry : INotifyPropertyChanged
     public string FolderAlbum { get; }
     public string FolderArtist { get; }
 
+    /// <summary>Channel group for Live TV / IPTV entries (e.g. "News"). Empty for everything else.</summary>
+    public string Group { get; init; } = "";
+
     public MediaEntry(string title, string source, bool isRemote = false)
     {
         Title = title;
@@ -100,6 +103,8 @@ public sealed record MediaEntry : INotifyPropertyChanged
     {
         get
         {
+            if (IsRemote && Group.Length > 0)
+                return Group;
             if (ArtistSeparator >= 0)
             {
                 string candidate = WithoutNumber[..ArtistSeparator].Trim();

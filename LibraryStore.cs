@@ -12,6 +12,7 @@ public sealed class SavedLibraryState
     public List<string> LikedTrackPaths { get; set; } = new();
     public Dictionary<string, int> PlayCounts { get; set; } = new();
     public Dictionary<string, double> ResumePositionsSeconds { get; set; } = new();
+    public List<string> RecentPaths { get; set; } = new();
     public Dictionary<string, string> SavedStreams { get; set; } = new();
     public Dictionary<string, List<string>> CustomPlaylists { get; set; } = new();
     public double Volume { get; set; } = 75;

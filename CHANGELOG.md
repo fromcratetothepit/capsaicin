@@ -1,11 +1,28 @@
 # Changelog
 
-All notable changes to Capsaicin. Newest first. Everything below the 0.4.1 line was built after the 0.4.1 release
-and is included in builds made from `main`; the version number in `Capsaicin.csproj` hasn't been bumped yet.
+All notable changes to Capsaicin. Newest first.
 
-## Unreleased (after 0.4.1)
+## 0.5.1 — 2026-11-27
 
 ### Added
+- **Home screen.** When nothing is playing, the stage shows an Axon-style home page instead of the big logo: a
+  greeting and library summary, **Shuffle Library** and **Browse Albums** buttons, and rows of cover cards:
+  **Jump Back In** (last songs played, one card per album, with "Resume at" for long mixes), **Heavy Rotation**
+  (most played albums), **Rediscover** (random albums, new each day) and **Radio & Live TV**. One click plays.
+  The video control deck is hidden while the home screen is up. An empty library still shows the logo.
+  Recently played songs are saved in `library.json` (`RecentPaths`, last 60).
+  Code: `MainWindow.Home.cs`, `HomePanel` in `MainWindow.xaml`.
+- **Live TV (M3U / Xtream).** A new **Live TV (M3U / Xtream)** button (also in File → Add Live TV) loads channels
+  from an M3U playlist (link or file) or an Xtream Codes login. Channels show in the left list under the new
+  **📺 Live TV** filter, with their group (News, Sports…) on the artist line, and search matches groups too.
+  - Live TV and movies (📺 / 🎬) play on the video surface; IPTV radio (📻) goes through the audio engine and can be
+    sent to the WiiM like other radio.
+  - Xtream: prefers MPEG-TS output over HLS, shows account expiry and connection limit, and can optionally load
+    movies (VOD). The password is kept in memory only; channels aren't saved to `library.json` because Xtream
+    stream URLs contain it, so they need reloading after a restart (like Jellyfin).
+  - Known limit: HLS (.m3u8) streams usually won't open in Windows' built-in player; the error says so.
+  - Capsaicin ships no channels; users bring their own playlist.
+  - Code: `IptvClient.cs`, `IptvDialog.xaml(.cs)`, `MainWindow.Iptv.cs`, `MediaEntry.Group`.
 - **Gapless playback.** The next song is opened in the background a few seconds after a song starts, and the audio
   chain carries straight on into it when the current song ends. No device reopen and no gap.
   - Follows shuffle and the Up-Next Party Queue.

@@ -25,6 +25,14 @@ public sealed record NetworkRenderer(
 internal sealed class NetworkCastEngine : IDisposable
 {
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
+    // WiiM/LinkPlay renderers fetch and probe the media URL before answering SetAVTransportURI,
+    // so control (SOAP) calls get a longer timeout than discovery.
+    private static readonly HttpClient SoapHttp = new() { Timeout = TimeSpan.FromSeconds(15) };
+
+    private int mediaRequestCount;
+
+    /// <summary>Why the last cast failed, in plain words (empty when it succeeded).</summary>
+    public string LastCastError { get; private set; } = "";
 
     private TcpListener? mediaServer;
     private CancellationTokenSource? serverCts;
@@ -129,6 +137,8 @@ internal sealed class NetworkCastEngine : IDisposable
                         await netStream.WriteAsync(art, ct);
                     return;
                 }
+
+                Interlocked.Increment(ref mediaRequestCount);
 
                 string? filePath;
                 string mime;
@@ -376,26 +386,97 @@ internal sealed class NetworkCastEngine : IDisposable
         string escapedDidl = SecurityElement.Escape(didl);
         string escapedUrl = SecurityElement.Escape(mediaUrl);
 
-        try
+        int requestsBefore = Volatile.Read(ref mediaRequestCount);
+        bool ok = await SetUriAndPlayAsync(renderer, escapedUrl, escapedDidl);
+        if (!ok && Volatile.Read(ref mediaRequestCount) == requestsBefore)
         {
-            await SendSoapAsync(renderer.AvTransportUrl, "AVTransport", "Stop", "<InstanceID>0</InstanceID>");
+            LastCastError = $"{renderer.FriendlyName} never connected to this PC to fetch the song " +
+                            $"(port {serverPort}). Windows Firewall is most likely blocking Capsaicin. ({LastCastError})";
         }
-        catch { }
-
-        bool setOk = await SendSoapAsync(
-            renderer.AvTransportUrl,
-            "AVTransport",
-            "SetAVTransportURI",
-            $"<InstanceID>0</InstanceID><CurrentURI>{escapedUrl}</CurrentURI><CurrentURIMetaData>{escapedDidl}</CurrentURIMetaData>");
-
-        if (!setOk) return false;
-
-        return await SendSoapAsync(
-            renderer.AvTransportUrl,
-            "AVTransport",
-            "Play",
-            "<InstanceID>0</InstanceID><Speed>1</Speed>");
+        return ok;
     }
+
+    /// <summary>Stop → SetAVTransportURI → Play, retrying once, because renderers often refuse
+    /// commands for a moment while they switch away from what they were playing (e.g. radio).</summary>
+    private async Task<bool> SetUriAndPlayAsync(NetworkRenderer renderer, string escapedUrl, string escapedDidl)
+    {
+        LastCastError = "";
+        await SendSoapAsync(renderer.AvTransportUrl, "AVTransport", "Stop", "<InstanceID>0</InstanceID>");
+        await Task.Delay(300);
+
+        string setBody = $"<InstanceID>0</InstanceID><CurrentURI>{escapedUrl}</CurrentURI><CurrentURIMetaData>{escapedDidl}</CurrentURIMetaData>";
+        bool setOk = await SendSoapAsync(renderer.AvTransportUrl, "AVTransport", "SetAVTransportURI", setBody);
+        if (!setOk)
+        {
+            await Task.Delay(800);
+            setOk = await SendSoapAsync(renderer.AvTransportUrl, "AVTransport", "SetAVTransportURI", setBody);
+        }
+        if (!setOk)
+        {
+            LastCastError = "Load failed: " + LastCastError;
+            return false;
+        }
+
+        const string playBody = "<InstanceID>0</InstanceID><Speed>1</Speed>";
+        if (await SendSoapAsync(renderer.AvTransportUrl, "AVTransport", "Play", playBody)) return true;
+        await Task.Delay(800);
+        if (await SendSoapAsync(renderer.AvTransportUrl, "AVTransport", "Play", playBody)) return true;
+
+        LastCastError = "Play failed: " + LastCastError;
+        return false;
+    }
+
+    /// <summary>
+    /// Casts an internet radio / HTTP stream by handing its URL straight to the renderer.
+    /// The WiiM (or other UPnP stereo) pulls the stream from the station itself, so the PC
+    /// doesn't relay audio. The local media server only serves files, which is why radio
+    /// must not go through <see cref="CastMediaAsync"/>.
+    /// </summary>
+    public async Task<bool> CastStreamUrlAsync(string streamUrl, string stationName, string? logoUrl = null)
+    {
+        if (ActiveRenderer is not { } renderer) return false;
+
+        string mime = GuessStreamMime(streamUrl);
+        lock (fileLock)
+        {
+            currentFilePath = null;
+            currentCoverBytes = null;
+        }
+
+        string safeTitle = SecurityElement.Escape(string.IsNullOrWhiteSpace(stationName) ? "Internet Radio" : stationName);
+        string artTag = string.IsNullOrWhiteSpace(logoUrl)
+            ? ""
+            : $"<upnp:albumArtURI>{SecurityElement.Escape(logoUrl)}</upnp:albumArtURI>";
+        string didl =
+            "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\">" +
+            "<item id=\"0\" parentID=\"-1\" restricted=\"1\">" +
+            $"<dc:title>{safeTitle}</dc:title>" +
+            $"<upnp:artist>{safeTitle}</upnp:artist>" +
+            artTag +
+            "<upnp:class>object.item.audioItem.audioBroadcast</upnp:class>" +
+            $"<res protocolInfo=\"http-get:*:{mime}:*\">{SecurityElement.Escape(streamUrl)}</res>" +
+            "</item></DIDL-Lite>";
+
+        return await SetUriAndPlayAsync(renderer, SecurityElement.Escape(streamUrl), SecurityElement.Escape(didl));
+    }
+
+    /// <summary>Best guess at a radio stream's format from its URL (e.g. "metal-128-mp3", "nightride.mp3", "/flac").</summary>
+    public static string GuessStreamMime(string url)
+    {
+        string u = url.ToLowerInvariant();
+        if (u.Contains("flac")) return "audio/flac";
+        if (u.Contains("aac") || u.Contains(".m4a")) return "audio/aac";
+        if (u.Contains("ogg") || u.Contains("opus")) return "audio/ogg";
+        return "audio/mpeg";
+    }
+
+    public static string DescribeStreamFormat(string url) => GuessStreamMime(url) switch
+    {
+        "audio/flac" => "FLAC (lossless)",
+        "audio/aac" => "AAC (compressed)",
+        "audio/ogg" => "Ogg/Opus (compressed)",
+        _ => "MP3 (compressed)"
+    };
 
     public async Task PauseAsync()
     {
@@ -486,13 +567,13 @@ internal sealed class NetworkCastEngine : IDisposable
                $"</item></DIDL-Lite>";
     }
 
-    private static async Task<bool> SendSoapAsync(string url, string serviceType, string action, string innerBody)
+    private async Task<bool> SendSoapAsync(string url, string serviceType, string action, string innerBody)
     {
         string? res = await SendSoapWithResponseAsync(url, serviceType, action, innerBody);
         return res is not null;
     }
 
-    private static async Task<string?> SendSoapWithResponseAsync(string url, string serviceType, string action, string innerBody)
+    private async Task<string?> SendSoapWithResponseAsync(string url, string serviceType, string action, string innerBody)
     {
         try
         {
@@ -508,14 +589,38 @@ internal sealed class NetworkCastEngine : IDisposable
             req.Headers.Add("SOAPAction", $"\"{fullService}#{action}\"");
             req.Content = new StringContent(envelope, Encoding.UTF8, "text/xml");
 
-            using var resp = await Http.SendAsync(req);
-            if (!resp.IsSuccessStatusCode) return null;
-            return await resp.Content.ReadAsStringAsync();
+            using var resp = await SoapHttp.SendAsync(req);
+            string body = await resp.Content.ReadAsStringAsync();
+            if (!resp.IsSuccessStatusCode)
+            {
+                LastCastError = $"{action} → HTTP {(int)resp.StatusCode}{DescribeUpnpError(body)}";
+                return null;
+            }
+            return body;
         }
-        catch
+        catch (TaskCanceledException)
         {
+            LastCastError = $"{action} → no answer within {SoapHttp.Timeout.TotalSeconds:0}s";
             return null;
         }
+        catch (Exception ex)
+        {
+            LastCastError = $"{action} → {ex.Message}";
+            return null;
+        }
+    }
+
+    private static string DescribeUpnpError(string body)
+    {
+        try
+        {
+            var doc = XDocument.Parse(body);
+            string code = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "errorCode")?.Value ?? "";
+            string desc = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "errorDescription")?.Value ?? "";
+            if (code.Length == 0 && desc.Length == 0) return "";
+            return $" (UPnP error {code}{(desc.Length > 0 ? ": " + desc : "")})";
+        }
+        catch { return ""; }
     }
 
     private static List<IPAddress> GetLocalIPv4Addresses()
