@@ -204,9 +204,55 @@ public sealed class JellyfinClient
                 ? $"☁ {itemName}"
                 : $"☁ {artist} - {itemName}";
 
-            entries.Add(new MediaEntry(displayTitle, stream, true));
+            string year = item.TryGetProperty("ProductionYear", out var yearProp) && yearProp.ValueKind == JsonValueKind.Number
+                ? yearProp.GetInt32().ToString()
+                : "";
+
+            entries.Add(new MediaEntry(displayTitle, stream, true)
+            {
+                PosterUrl = GetPosterUrl(baseUrl, token, item, itemId, type),
+                Year = year
+            });
         }
 
         return entries;
+    }
+
+    /// <summary>
+    /// Best portrait image for the poster grid: the series poster for episodes, the album cover for songs,
+    /// otherwise the item's own Primary image. Empty when Jellyfin has no image, so the card shows its placeholder.
+    /// </summary>
+    private static string GetPosterUrl(string baseUrl, string token, JsonElement item, string itemId, string type)
+    {
+        static string? Str(JsonElement e, string name) =>
+            e.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+        string? ownTag = item.TryGetProperty("ImageTags", out var tags) && tags.ValueKind == JsonValueKind.Object
+            ? Str(tags, "Primary")
+            : null;
+
+        string? imageItemId = null;
+        string? imageTag = null;
+
+        if (type == "Episode" && Str(item, "SeriesId") is { Length: > 0 } seriesId && Str(item, "SeriesPrimaryImageTag") is { Length: > 0 } seriesTag)
+        {
+            imageItemId = seriesId;
+            imageTag = seriesTag;
+        }
+        else if (!string.IsNullOrEmpty(ownTag))
+        {
+            imageItemId = itemId;
+            imageTag = ownTag;
+        }
+        else if (type == "Audio" && Str(item, "AlbumId") is { Length: > 0 } albumId && Str(item, "AlbumPrimaryImageTag") is { Length: > 0 } albumTag)
+        {
+            imageItemId = albumId;
+            imageTag = albumTag;
+        }
+
+        if (imageItemId is null || imageTag is null) return "";
+
+        return $"{baseUrl}/Items/{Uri.EscapeDataString(imageItemId)}/Images/Primary" +
+               $"?fillHeight=330&quality=85&tag={Uri.EscapeDataString(imageTag)}&api_key={Uri.EscapeDataString(token)}";
     }
 }

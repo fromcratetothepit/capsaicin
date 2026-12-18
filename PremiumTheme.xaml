@@ -612,4 +612,26 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- ===== Right-click and pop-up menus (track list, Add Music & Sources, the header ... menu) =====
+         Replaces Windows' default ContextMenu frame, which draws a white icon column on the left. -->
+    <Style TargetType="ContextMenu">
+        <Setter Property="OverridesDefaultStyle" Value="True"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+        <Setter Property="Foreground" Value="#E6EEF5"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="HasDropShadow" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContextMenu">
+                    <Grid Margin="0,2,0,0">
+                        <Border Background="{DynamicResource Ink}" CornerRadius="8"/>
+                        <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1"
+                                CornerRadius="8" Padding="4" MinWidth="230">
+                            <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
 </ResourceDictionary>

@@ -1,4 +1,4 @@
-﻿using NAudio.Wave;
+using NAudio.Wave;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
@@ -370,11 +370,12 @@ public partial class MainWindow : Window
             await RestoreSavedLibraryAsync();
             RefreshUpdateButtonBadge(); // after settings load, so "check automatically" is respected
             _ = ScanNetworkDevicesAsync();
+            _ = RestoreRememberedIptvAsync(); // Live TV the user chose to remember (IptvSourceStore)
         };
         Closed += (_, _) =>
         {
             SaveCurrentResumePosition();
-            SaveLibraryStateInBackground();
+            SaveLibraryStateInBackground(waitForWrite: true);
             closed = true;
             uiTimer.Stop();
             mediaTransport?.Dispose();
@@ -382,6 +383,7 @@ public partial class MainWindow : Window
             eqEngine.Dispose();
             castEngine.Dispose();
             remoteServer.Dispose();
+            djPanel?.Deactivate();
             VideoSurface.Close();
         };
     }
@@ -710,9 +712,15 @@ public partial class MainWindow : Window
 
     private void OpenTagEditor_Click(object sender, RoutedEventArgs e)
     {
-        var target = playingEntry ?? (MediaList.SelectedItem as MediaEntry);
-        if (target is not null)
-            OpenTagEditorForEntry(target);
+        var target = (MediaList.Visibility == Visibility.Visible ? MediaList.SelectedItem as MediaEntry : null) ?? playingEntry;
+        if (target is null)
+        {
+            MessageBox.Show(this, "Pick a song first: select it in the Songs list (or play it), then choose Edit Track Tags.\n\n" +
+                "Tip: right-click any song for Edit Song Tags. To combine two spellings of the same artist, right-click the artist in Artists and choose Merge / Rename Artist.",
+                "Capsaicin Tag Editor", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        OpenTagEditorForEntry(target);
     }
 
     private void OpenTagEditorForEntry(MediaEntry entry)
@@ -807,6 +815,16 @@ public partial class MainWindow : Window
             TagEditorPanel.Visibility = Visibility.Collapsed;
             SetScanStatus($"Saved updated metadata tags to {Path.GetFileName(entry.Source)}.");
 
+            // The tag editor writes Album Artist, so group this song under it right away.
+            if (!string.IsNullOrWhiteSpace(newArtist))
+            {
+                entry.TagArtist = newArtist;
+                tagArtists[entry.Source] = newArtist;
+                RebuildGroups();
+                RefreshLibrary();
+                SaveLibraryStateInBackground();
+            }
+
             if (wasCurrentlyPlaying)
             {
                 LoadAndPlay(entry);
@@ -882,6 +900,7 @@ public partial class MainWindow : Window
 
     private void Window_PreviewDragOver(object sender, DragEventArgs e)
     {
+        if (e.Data.GetDataPresent(DjPanel.DragFormat)) return; // a song dragged onto a DJ deck (DjPanel handles it)
         e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
@@ -1350,7 +1369,7 @@ public partial class MainWindow : Window
     private void LaunchInstallerAndExit(string installerPath)
     {
         SaveCurrentResumePosition();
-        SaveLibraryStateInBackground();
+        SaveLibraryStateInBackground(waitForWrite: true); // the installer closes Capsaicin right away
         string targetDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
 
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
@@ -1437,8 +1456,7 @@ public partial class MainWindow : Window
             SidebarColumn.Width = new GridLength(savedSidebarWidth);
             SidebarSplitter.Visibility = Visibility.Visible;
             SidebarPanel.Visibility = Visibility.Visible;
-            BottomMetersRow.Height = new GridLength(158);
-            MetersAndEqGrid.Visibility = Visibility.Visible;
+            ApplyEqPanelState(); // meter + EQ stay tucked away unless the EQ panel is open
             FullscreenVideoBtn.Content = "Theater ⛶";
         }
     }
@@ -1909,6 +1927,14 @@ public partial class MainWindow : Window
         recentPaths.Clear();
         recentPaths.AddRange(state.RecentPaths.Take(MaxRecentPaths));
 
+        MediaEntry.ArtistAliases.Clear();
+        foreach (var kv in state.ArtistAliases)
+            MediaEntry.ArtistAliases[kv.Key] = kv.Value;
+
+        tagArtists.Clear();
+        foreach (var kv in state.TagArtists)
+            tagArtists[kv.Key] = kv.Value;
+
         foreach (var kv in state.SavedStreams)
         {
             // Nightride FM's old .m4a (AAC) link doesn't play through Media Foundation; use their official MP3 stream.
@@ -1937,6 +1963,7 @@ public partial class MainWindow : Window
                     {
                         var entry = new MediaEntry(Path.GetFileName(path), path);
                         if (likedPaths.Contains(path)) entry.IsLiked = true;
+                        if (tagArtists.TryGetValue(path, out var tagArtist)) entry.TagArtist = tagArtist;
                         return entry;
                     })
                     .ToList());
@@ -1949,11 +1976,22 @@ public partial class MainWindow : Window
             int flac = allEntries.Count(entry => HasFormat(entry, ".flac"));
             int mp3 = allEntries.Count(entry => HasFormat(entry, ".mp3"));
             SetScanStatus($"Library ready - {allEntries.Count:N0} tracks remembered ({flac:N0} FLAC, {mp3:N0} MP3).");
+
+            // Keep a copy of the last library that loaded with songs in it (library.backup.json).
+            _ = Task.Run(LibraryStore.BackupCurrent);
         }
+
+        libraryRestored = true;
     }
 
-    private void SaveLibraryStateInBackground()
+    // False until RestoreSavedLibraryAsync has put every saved track, stream, like and play count back.
+    // Saving earlier would overwrite library.json with a half-empty library (settings restored during
+    // startup fire change handlers that save).
+    private bool libraryRestored;
+
+    private void SaveLibraryStateInBackground(bool waitForWrite = false)
     {
+        if (!libraryRestored) return;
         var state = new SavedLibraryState
         {
             ScannedFolders = scannedFolders.ToList(),
@@ -1962,6 +2000,8 @@ public partial class MainWindow : Window
             PlayCounts = new Dictionary<string, int>(playCounts, StringComparer.OrdinalIgnoreCase),
             ResumePositionsSeconds = new Dictionary<string, double>(resumePositions, StringComparer.OrdinalIgnoreCase),
             RecentPaths = recentPaths.ToList(),
+            ArtistAliases = new Dictionary<string, string>(MediaEntry.ArtistAliases, StringComparer.OrdinalIgnoreCase),
+            TagArtists = new Dictionary<string, string>(tagArtists, StringComparer.OrdinalIgnoreCase),
             SavedStreams = new Dictionary<string, string>(savedStreams, StringComparer.OrdinalIgnoreCase),
             Volume = Volume.Value,
             IsShuffle = isShuffle,
@@ -1976,7 +2016,10 @@ public partial class MainWindow : Window
             AutoCheckUpdates = autoCheckUpdates,
             OutputDeviceId = eqEngine.SelectedDeviceId ?? ""
         };
-        _ = LibraryStore.SaveAsync(state);
+        if (waitForWrite)
+            LibraryStore.Save(state); // closing / updating: finish writing before the process ends
+        else
+            _ = LibraryStore.SaveAsync(state);
     }
 
     private void RebuildGroups()
@@ -1989,7 +2032,8 @@ public partial class MainWindow : Window
             .Select(g =>
             {
                 var first = g.First();
-                string artist = !string.IsNullOrWhiteSpace(first.FolderArtist) ? first.FolderArtist : first.DisplayArtist;
+                string artist = first.TagArtist.Length > 0 ? first.DisplayArtist
+                    : !string.IsNullOrWhiteSpace(first.FolderArtist) ? MediaEntry.ResolveArtist(first.FolderArtist) : first.DisplayArtist;
                 return new AlbumGroup
                 {
                     AlbumTitle = g.Key,
@@ -2523,6 +2567,11 @@ public partial class MainWindow : Window
     /// only the on-screen state is updated, the audio is not touched.</param>
     private async void LoadAndPlay(MediaEntry entry, bool engineAlreadyPlaying = false)
     {
+        if (djMode) ExitDjMode(); // the normal player and DJ mode never play at once
+        // File renamed since it was added (e.g. by a tag editor)? Pick up the new name from its folder.
+        if (!entry.IsRemote && !engineAlreadyPlaying && !File.Exists(entry.Source) && RelinkRenamedFiles(entry) is { } renamed)
+            entry = renamed;
+
         if (AlbumBrowserPanel.Visibility == Visibility.Visible)
         {
             CloseAlbumBrowser_Click(this, new RoutedEventArgs());
@@ -2809,6 +2858,13 @@ public partial class MainWindow : Window
             ? entry.DisplayArtist
             : "Unknown Artist";
         TrackSubHeading.Text = entry.DisplayTitle;
+        if (entry.IsRemote && !IsJellyfinEntry(entry))
+        {
+            // Radio / IPTV radio: station name up top, no "Unknown Artist".
+            TrackHeading.Text = StripLeadingGlyph(entry.DisplayTitle).ToUpperInvariant();
+            TrackArtistHeading.Text = entry.Group.Length > 0 ? entry.Group : "Internet Radio";
+            TrackSubHeading.Text = "Live stream";
+        }
         FormatBadge.Text = $"{extUpper} | Stereo";
         LosslessVerifyText.Text = entry.IsRemote ? "🌐 Live Network Audio Stream" : "Inspecting audio spectrum…";
         UpdateSignalPathUi();
@@ -2945,6 +3001,7 @@ public partial class MainWindow : Window
 
     private void CloseAlbumBrowser_Click(object sender, RoutedEventArgs e)
     {
+        LeaveHome(); // "Now Playing" also leaves the home screen
         AlbumBrowserPanel.Visibility = Visibility.Collapsed;
         AlbumBrowserToggleText.Text = "🖼 Album Covers";
         if (playingEntry is null)
@@ -3122,6 +3179,7 @@ public partial class MainWindow : Window
 
         MediaList.Visibility = sidebarMode == SidebarMode.Tracks ? Visibility.Visible : Visibility.Collapsed;
         GroupList.Visibility = sidebarMode == SidebarMode.Tracks ? Visibility.Collapsed : Visibility.Visible;
+        UpdateNavStyles();
     }
 
     private void GroupList_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -3212,7 +3270,7 @@ public partial class MainWindow : Window
                 {
                     lastStationSongKey = key;
                     TrackHeading.Text = stationName.ToUpperInvariant();
-                    TrackArtistHeading.Text = string.IsNullOrWhiteSpace(np.Artist) ? "Unknown Artist" : np.Artist;
+                    TrackArtistHeading.Text = string.IsNullOrWhiteSpace(np.Artist) ? "Internet Radio" : np.Artist;
                     TrackSubHeading.Text = string.IsNullOrWhiteSpace(np.Album) ? np.Title : $"{np.Title} · {np.Album}";
                     NowPlaying.Text = $"📻 {stationName}: {np.Artist} — {np.Title}";
 
@@ -3488,6 +3546,7 @@ public partial class MainWindow : Window
     private void RefreshLibrary()
     {
         if (MediaList is null) return;
+        UpdateNavStyles();
 
         var search = SearchBox.Text.Trim();
         var filterTag = (FormatFilter.SelectedItem as ComboBoxItem)?.Tag as string;
@@ -3564,6 +3623,7 @@ public partial class MainWindow : Window
                 "duplicates" => duplicateSet is not null && duplicateSet.Contains(entry),
                 "jellyfin" => IsJellyfinEntry(entry),
                 "iptv" => IptvClient.IsIptvEntry(entry),
+                "radio" => IsRadioEntry(entry),
                 _ => HasFormat(entry, filterTag)
             };
             if (!formatMatch) return false;
@@ -3589,6 +3649,9 @@ public partial class MainWindow : Window
                    entry.Group.Contains(search, StringComparison.OrdinalIgnoreCase);
         }).ToList();
 
+        // ☁ Jellyfin shows a poster grid instead of text rows (MainWindow.Posters.cs).
+        ApplyMediaListLayout(filterTag == "jellyfin" && activePlaylistFilter is null);
+
         var selected = MediaList.SelectedItem;
         MediaList.ItemsSource = visible;
         if (selected is not null && visible.Contains(selected))
@@ -3601,6 +3664,7 @@ public partial class MainWindow : Window
         DuplicatesFormat.Content = $"🔍 Duplicates ({duplicateList.Count:N0})";
         JellyfinFormat.Content = $"☁ Jellyfin ({allEntries.Count(IsJellyfinEntry):N0})";
         IptvFormat.Content = $"📺 Live TV ({allEntries.Count(IptvClient.IsIptvEntry):N0})";
+        RadioFormat.Content = $"📻 Radio ({allEntries.Count(IsRadioEntry):N0})";
         LibrarySummary.Text = $"Showing {visible.Count:N0} of {allEntries.Count:N0} items";
         LibraryFooterCount.Text = $"{visible.Count:N0} items";
     }
@@ -3620,8 +3684,10 @@ public partial class MainWindow : Window
             item = clicked;
         item ??= MediaList.SelectedItem as MediaEntry;
         if (item is null) return;
+        if (TryLoadIntoDj(item)) { e.Handled = true; return; } // DJ mode: load onto a deck (MainWindow.Dj.cs)
 
         e.Handled = true;
+        LeaveHome();
         CloseAlbumBrowser_Click(sender, new RoutedEventArgs());
         LoadAndPlay(item);
     }

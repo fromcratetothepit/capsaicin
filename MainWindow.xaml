@@ -14,7 +14,78 @@
         PreviewKeyDown="Window_PreviewKeyDown"
         UseLayoutRounding="True">
     <Window.Resources>
-        <ResourceDictionary Source="PremiumTheme.xaml"/>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="PremiumTheme.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- Jellyfin poster grid for the left list (MediaList). Swapped in by ApplyMediaListLayout in MainWindow.Posters.cs. -->
+            <ItemsPanelTemplate x:Key="PosterPanelTemplate">
+                <WrapPanel IsItemsHost="True" Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+
+            <Style x:Key="PosterCardContainerStyle" TargetType="ListBoxItem">
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Margin" Value="5"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Border x:Name="Card" Width="124" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}"
+                                    BorderThickness="1" CornerRadius="10" Padding="6">
+                                <ContentPresenter/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource AccentWarm}"/>
+                                    <Setter TargetName="Card" Property="BorderThickness" Value="2"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <DataTemplate x:Key="PosterCardTemplate">
+                <StackPanel ToolTip="{Binding PosterTitle}">
+                    <Border Width="110" Height="165" CornerRadius="7" Background="#0F171F"
+                            BorderBrush="#22FFFFFF" BorderThickness="1" ClipToBounds="True">
+                        <Grid>
+                            <!-- Placeholder (chili logo + title) until the poster downloads, or when there is none -->
+                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="6">
+                                <Border Width="40" Height="40" CornerRadius="20" ClipToBounds="True" HorizontalAlignment="Center">
+                                    <Image Source="pack://application:,,,/CapsaicinLogo.jpg" Stretch="UniformToFill"/>
+                                </Border>
+                                <TextBlock Text="{Binding PosterTitle}" FontSize="10.5" Foreground="{DynamicResource Muted}"
+                                           TextWrapping="Wrap" TextAlignment="Center" Margin="0,8,0,0" MaxHeight="60"/>
+                            </StackPanel>
+                            <Image Source="{Binding Poster}" Stretch="UniformToFill"/>
+                            <!-- Now playing badge -->
+                            <Border CornerRadius="9" Background="{DynamicResource AccentWarm}" Padding="7,2"
+                                    HorizontalAlignment="Left" VerticalAlignment="Top" Margin="5">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPlaying}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Text="▶ Playing" FontSize="9.5" FontWeight="Bold" Foreground="#0B1015"/>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <TextBlock Text="{Binding PosterTitle}" FontWeight="SemiBold" FontSize="11.5" Foreground="#F0F6FA"
+                               Margin="1,6,1,0" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="{Binding Year}" FontSize="10.5" Foreground="{DynamicResource Muted}" Margin="1,1,1,1"/>
+                </StackPanel>
+            </DataTemplate>
+        </ResourceDictionary>
     </Window.Resources>
 
     <DockPanel>
@@ -35,6 +106,8 @@
         </MenuItem>
         <MenuItem Header="_Edit">
             <MenuItem Header="Edit Track _Tags…" Click="OpenTagEditor_Click"/>
+            <MenuItem Header="Merge / Rename _Artist…" Click="RenameArtistMenu_Click"/>
+            <MenuItem Header="Refresh Artists from Ta_gs" Click="RefreshArtistsFromTags_Click"/>
             <MenuItem Header="_Find in Library" InputGestureText="Ctrl+F" Click="MenuFind_Click"/>
             <Separator/>
             <MenuItem Header="_Reset Library…" Click="ClearLibrary_Click"/>
@@ -85,7 +158,7 @@
         </Grid.RowDefinitions>
 
         <!-- Top Brand Header with Smiley Hot Chili Pepper Logo + Theme Switcher + Phone Remote + Sleep Timer + Mini-Player -->
-        <DockPanel x:Name="TopHeaderBar" Grid.Row="0" LastChildFill="False" Margin="4,0,4,4">
+        <DockPanel x:Name="TopHeaderBar" Grid.Row="0" LastChildFill="True" Margin="4,0,4,4">
             <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
                 <Border Width="36" Height="36" CornerRadius="9" BorderBrush="#85FF8A5B" BorderThickness="1.2"
                         Margin="0,0,10,0" ClipToBounds="True" Background="#141820">
@@ -100,7 +173,7 @@
             </StackPanel>
 
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                <Button x:Name="ThemeSelectorBtn" Click="CycleTheme_Click"
+                <Button x:Name="ThemeSelectorBtn" Click="CycleTheme_Click" Visibility="Collapsed"
                         Padding="10,5" Margin="2,0" FontSize="11" BorderBrush="{DynamicResource AccentWarm}"
                         ToolTip="Switch between Capsaicin visual themes (Cyber Spice Gloss, Habanero Glass, Midnight Teal, Ghost Pepper, Winamp '98 Classic)">
                     <TextBlock x:Name="ThemeSelectorText" Text="🌶 Theme: Cyber Spice ▾" Foreground="#FFF0E2" FontWeight="SemiBold"/>
@@ -115,32 +188,32 @@
                     </StackPanel>
                 </Button>
 
-                <Button Click="TogglePhoneRemote_Click" Padding="10,5" Margin="2,0" FontSize="11"
+                <Button Click="TogglePhoneRemote_Click" Visibility="Collapsed" Padding="10,5" Margin="2,0" FontSize="11"
                         ToolTip="Control Capsaicin &amp; WiiM Ultra from your phone on Wi-Fi">
                     <TextBlock Text="📱 Phone Remote"/>
                 </Button>
 
-                <Button Click="OpenCdRipper_Click" Padding="10,5" Margin="2,0" FontSize="11"
+                <Button Click="OpenCdRipper_Click" Visibility="Collapsed" Padding="10,5" Margin="2,0" FontSize="11"
                         ToolTip="Open Bit-for-Bit Audio CD Ripper (dBpoweramp Mode)">
                     <TextBlock Text="💿 Rip Audio CD"/>
                 </Button>
 
-                <Button x:Name="AlbumBrowserToggleButton" Click="ToggleAlbumBrowser_Click"
+                <Button x:Name="AlbumBrowserToggleButton" Click="ToggleAlbumBrowser_Click" Visibility="Collapsed"
                         Padding="10,5" Margin="2,0" FontSize="11" ToolTip="Switch between Album Cover Grid and Now Playing">
                     <TextBlock x:Name="AlbumBrowserToggleText" Text="🖼 Album Covers"/>
                 </Button>
 
-                <Button x:Name="SleepTimerBtn" Click="CycleSleepTimer_Click" Padding="10,5" Margin="2,0" FontSize="11"
+                <Button x:Name="SleepTimerBtn" Click="CycleSleepTimer_Click" Visibility="Collapsed" Padding="10,5" Margin="2,0" FontSize="11"
                         ToolTip="Set automatic Sleep Timer (15m / 30m / 60m / 90m)">
                     <TextBlock x:Name="SleepTimerText" Text="🌙 Sleep: Off"/>
                 </Button>
 
-                <Button Click="ToggleMiniPlayer_Click" Padding="10,5" Margin="2,0" FontSize="11"
+                <Button Click="ToggleMiniPlayer_Click" Visibility="Collapsed" Padding="10,5" Margin="2,0" FontSize="11"
                         ToolTip="Shrink into compact always-on-top Mini-Player">
                     <TextBlock Text="Mini-Player ⤡"/>
                 </Button>
 
-                <Button x:Name="CheckUpdateButton" Click="CheckForUpdate_Click" Padding="10,5" Margin="2,0" FontSize="11"
+                <Button x:Name="CheckUpdateButton" Click="CheckForUpdate_Click" Visibility="Collapsed" Padding="10,5" Margin="2,0" FontSize="11"
                         ToolTip="Check for &amp; apply quick updates in 1 click without uninstalling">
                     <TextBlock x:Name="CheckUpdateText" Text="🔄 Check Update"/>
                 </Button>
@@ -149,7 +222,37 @@
                         Padding="10,5" Margin="2,0" FontSize="11" ToolTip="Show or hide MusicBrainz Liner Notes &amp; Lyrics">
                     <TextBlock x:Name="ToggleDetailsText" Text="Liner Notes"/>
                 </Button>
+
+                <!-- Decluttered header: settings + one overflow menu (theme, remote, CD, covers, sleep, mini-player, updates) -->
+                <Button x:Name="HeaderSettingsBtn" Click="MenuPreferences_Click" Width="34" Height="34" Padding="0" Margin="6,0,0,0"
+                        ToolTip="Preferences" AutomationProperties.Name="Preferences">
+                    <TextBlock Text="⚙" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
+                <Button x:Name="HeaderMoreBtn" Click="HeaderMore_Click" Width="34" Height="34" Padding="0" Margin="6,0,0,0"
+                        ToolTip="More: Theme, Phone Remote, Rip CD, Album Covers, Sleep Timer, Mini-Player, Check Update" AutomationProperties.Name="More options">
+                    <TextBlock Text="⋯" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Button>
             </StackPanel>
+
+                <!-- Search Box (one box for everything, centered in the header) -->
+                <Grid Margin="24,0,24,0" MaxWidth="560" VerticalAlignment="Center">
+                    <TextBox x:Name="SearchBox" AutomationProperties.Name="Search library" TextChanged="Search_Changed" Padding="30,7,10,7" FontSize="12.5"/>
+                    <Path Width="13" Height="13" Margin="9,0,0,0" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center"
+                          Stroke="{DynamicResource Muted}" StrokeThickness="1.4"
+                          Data="M10,6 A4,4 0 1 1 2,6 A4,4 0 1 1 10,6 M9,9 L13,13" IsHitTestVisible="False"/>
+                    <TextBlock Text="Search tracks, albums, artists, channels…" Foreground="{DynamicResource Muted}" FontSize="11.5" VerticalAlignment="Center" Margin="29,0,0,0" IsHitTestVisible="False">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                        <Setter Property="Visibility" Value="Visible"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </Grid>
         </DockPanel>
 
         <!-- Main Body -->
@@ -170,14 +273,21 @@
                     BorderThickness="1.2" CornerRadius="10" Padding="12,10,12,8" Margin="0,0,10,0">
                 <DockPanel>
                     <StackPanel DockPanel.Dock="Top">
-                        <DockPanel Margin="2,0,0,6">
+                        <!-- One Add button replaces the six source buttons (they stay in the XAML, hidden, because code uses them) -->
+                        <Button x:Name="AddSourcesBtn" Click="AddSources_Click" Padding="10,8" Margin="0,0,0,8" FontSize="13" FontWeight="Bold"
+                                Foreground="White" Background="{DynamicResource SpiceBrush}" BorderBrush="{DynamicResource AccentWarm}"
+                                ToolTip="Open File, Add Folder, Rip CD, Hi-Fi Radio, Jellyfin, Live TV" AutomationProperties.Name="Add music and sources">
+                            <TextBlock Text="＋  Add Music &amp; Sources"/>
+                        </Button>
+
+                        <DockPanel Margin="2,0,0,6" Visibility="Collapsed">
                             <Button x:Name="ClearLibraryButton" DockPanel.Dock="Right" Content="Reset" Click="ClearLibrary_Click"
                                     Padding="8,2" FontSize="10" Foreground="{DynamicResource Muted}" ToolTip="Clear saved library cache"/>
                             <TextBlock Text="LIBRARY &amp; SPICE RACK" FontSize="12.5" FontWeight="Bold" Foreground="#F0F7FC" VerticalAlignment="Center"/>
                         </DockPanel>
 
-                        <!-- Compact source buttons (2 columns) so the track list below gets more room -->
-                        <Grid Margin="0,0,0,2">
+                        <!-- Old source buttons: hidden (now in the Add menu) -->
+                        <Grid Margin="0,0,0,2" Visibility="Collapsed">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="*"/>
@@ -285,25 +395,6 @@
                         <ProgressBar x:Name="ScanProgress" Height="3" Margin="2,2,2,5" Background="#1B2834"
                                      Foreground="{DynamicResource Accent}" BorderThickness="0" IsIndeterminate="False" Visibility="Collapsed"/>
 
-                        <!-- Search Box -->
-                        <Grid Margin="0,3,0,0">
-                            <TextBox x:Name="SearchBox" AutomationProperties.Name="Search library" TextChanged="Search_Changed" Padding="28,6,8,6" FontSize="12"/>
-                            <Path Width="13" Height="13" Margin="9,0,0,0" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Center"
-                                  Stroke="{DynamicResource Muted}" StrokeThickness="1.4"
-                                  Data="M10,6 A4,4 0 1 1 2,6 A4,4 0 1 1 10,6 M9,9 L13,13" IsHitTestVisible="False"/>
-                            <TextBlock Text="Search tracks, albums, artists" Foreground="{DynamicResource Muted}" FontSize="11.5" VerticalAlignment="Center" Margin="29,0,0,0" IsHitTestVisible="False">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Collapsed"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
-                                                <Setter Property="Visibility" Value="Visible"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-                        </Grid>
 
                         <!-- Format & Duplicate Filter -->
                         <ComboBox x:Name="FormatFilter" Margin="0,6,0,0" SelectedIndex="0" FontSize="12"
@@ -315,15 +406,20 @@
                             <ComboBoxItem x:Name="DuplicatesFormat" Content="🔍 Duplicates (0)" Tag="duplicates"/>
                              <ComboBoxItem x:Name="JellyfinFormat" Content="Jellyfin (0)" Tag="jellyfin"/>
                             <ComboBoxItem x:Name="IptvFormat" Content="📺 Live TV (0)" Tag="iptv"/>
+                            <ComboBoxItem x:Name="RadioFormat" Content="📻 Radio (0)" Tag="radio"/>
                         </ComboBox>
 
 
-                        <!-- 4 View Mode Tabs: Tracks | Albums | Artists | Playlists -->
-                        <UniformGrid Rows="1" Columns="4" Margin="0,5,0,4">
-                            <Button x:Name="TabTracksBtn" Content="Tracks" Click="TabTracks_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,2,0"/>
-                            <Button x:Name="TabAlbumsBtn" Content="Albums" Click="TabAlbums_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="1,0"/>
-                            <Button x:Name="TabArtistsBtn" Content="Artists" Click="TabArtists_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="1,0"/>
-                            <Button x:Name="TabPlaylistsBtn" Content="Playlists" Click="TabPlaylists_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,0,0"/>
+                        <!-- Navigation: Home | Songs | Albums | Artists / Playlists | Radio | Live TV | Jellyfin -->
+                        <UniformGrid Rows="2" Columns="4" Margin="0,6,0,4">
+                            <Button x:Name="NavHomeBtn" Content="⌂ Home" Click="NavHome_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,2,3"/>
+                            <Button x:Name="TabTracksBtn" Content="Songs" Click="NavSongs_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="1,0,1,3"/>
+                            <Button x:Name="TabAlbumsBtn" Content="Albums" Click="NavAlbums_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="1,0,1,3"/>
+                            <Button x:Name="TabArtistsBtn" Content="Artists" Click="NavArtists_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,0,3"/>
+                            <Button x:Name="TabPlaylistsBtn" Content="Playlists" Click="NavPlaylists_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="0,0,2,0"/>
+                            <Button x:Name="NavRadioBtn" Content="Radio" Click="NavRadio_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="1,0"/>
+                            <Button x:Name="NavLiveTvBtn" Content="Live TV" Click="NavLiveTv_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="1,0"/>
+                            <Button x:Name="NavJellyfinBtn" Content="Jellyfin" Click="NavJellyfin_Click" Padding="2,5" FontSize="10.5" FontWeight="SemiBold" Margin="2,0,0,0"/>
                         </UniformGrid>
 
                         <!-- Active Album/Artist/Playlist Filter Chip -->
@@ -358,6 +454,8 @@
                                         <MenuItem Header="▶  Play Track Now" Click="ContextPlayNow_Click"/>
                                         <MenuItem Header="⏭  Play Next (Top of Party Queue)" Click="ContextPlayNext_Click"/>
                                         <MenuItem Header="➕  Add to Up-Next Party Queue" Click="ContextAddToQueue_Click"/>
+                                        <MenuItem Header="🎧  Load to DJ Deck A" Click="ContextLoadDeckA_Click"/>
+                                        <MenuItem Header="🎧  Load to DJ Deck B" Click="ContextLoadDeckB_Click"/>
                                         <Separator/>
                                         <MenuItem Header="♥  Like / Unlike Track" Click="ContextToggleLike_Click"/>
                                         <MenuItem Header="✎  Edit Song Tags &amp; Embed Cover Art…" Click="ContextEditTags_Click"/>
@@ -396,7 +494,7 @@
             <Grid Grid.Column="1">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
-                    <RowDefinition x:Name="BottomMetersRow" Height="158"/>
+                    <RowDefinition x:Name="BottomMetersRow" Height="0"/>
                 </Grid.RowDefinitions>
 
                 <!-- Top Stage: High-Gloss Ambient Backdrop + Hero Artwork/Metadata + Video Surface + PotPlayer/VLC Control Deck -->
@@ -599,7 +697,7 @@
                         </Border>
 
                         <!-- Built-In Song Tag & Album Cover Editor Overlay -->
-                        <Border x:Name="TagEditorPanel" HorizontalAlignment="Right" VerticalAlignment="Top" Width="346" Margin="0,12,12,12"
+                        <Border x:Name="TagEditorPanel" Panel.ZIndex="50" HorizontalAlignment="Right" VerticalAlignment="Top" Width="346" Margin="0,12,12,12"
                                 Background="{DynamicResource Panel}" BorderBrush="{DynamicResource AccentWarm}" BorderThickness="1.2"
                                 CornerRadius="10" Padding="15" Visibility="Collapsed">
                             <StackPanel>
@@ -646,6 +744,9 @@
                             <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="4,0,4,12">
                                     <Button DockPanel.Dock="Right" Content="Back to Now Playing" Click="CloseAlbumBrowser_Click" Padding="10,4" FontSize="11"/>
+                                    <Button x:Name="RefreshTagsButton" DockPanel.Dock="Right" Content="⟳ Refresh from Tags" Click="RefreshArtistsFromTags_Click"
+                                            Padding="10,4" FontSize="11" Margin="0,0,8,0"
+                                            ToolTip="Read each song's Album Artist tag and group artists by it (takes a minute or two for a big library)"/>
                                     <Button x:Name="BackToArtistsButton" DockPanel.Dock="Right" Content="← All Artists" Click="BackToArtists_Click"
                                             Padding="10,4" FontSize="11" Margin="0,0,8,0" Visibility="Collapsed"/>
                                     <StackPanel>
@@ -718,9 +819,15 @@
 
                                 <!-- Artist Showcase: same card grid, round artist photos -->
                                 <ListBox x:Name="ArtistGridList" Background="Transparent" BorderThickness="0" Visibility="Collapsed"
+                                         PreviewMouseRightButtonDown="ArtistGrid_PreviewMouseRightButtonDown"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                          SelectionChanged="ArtistGridList_SelectionChanged"
                                          MouseDoubleClick="ArtistGridList_DoubleClick">
+                                    <ListBox.ContextMenu>
+                                        <ContextMenu>
+                                            <MenuItem Header="Merge / Rename Artist…" Click="RenameArtistFromGrid_Click"/>
+                                        </ContextMenu>
+                                    </ListBox.ContextMenu>
                                     <ListBox.ItemsPanel>
                                         <ItemsPanelTemplate>
                                             <WrapPanel IsItemsHost="True" Orientation="Horizontal"/>
@@ -1038,7 +1145,7 @@
                 </Border>
 
                 <!-- Middle Row: Scoville Audio Level + Live Parametric Spline Equalizer -->
-                <Grid x:Name="MetersAndEqGrid" Grid.Row="1" Margin="0,10,0,0">
+                <Grid x:Name="MetersAndEqGrid" Grid.Row="1" Margin="0,10,0,0" Visibility="Collapsed">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="ScovilleMeterColumn" Width="*"/>
                         <ColumnDefinition x:Name="EqualizerCardColumn" Width="312"/>
@@ -1200,6 +1307,14 @@
                                        FontFamily="{StaticResource Numerals}" Foreground="#EAF1F6" VerticalAlignment="Center"/>
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Button x:Name="DjPanelBtn" Click="ToggleDj_Click" Padding="9,2" Margin="0,0,6,0" FontSize="10.5" FontWeight="Bold"
+                                    ToolTip="DJ mode: two decks, beatmatching, Auto Mix, Auto DJ and AI DJ" AutomationProperties.Name="DJ mode">
+                                <TextBlock x:Name="DjPanelBtnText" Text="🎧 DJ"/>
+                            </Button>
+                            <Button x:Name="EqPanelBtn" Click="ToggleEqPanel_Click" Padding="9,2" Margin="0,0,10,0" FontSize="10.5" FontWeight="Bold"
+                                    ToolTip="Show or hide the Scoville level meter and Equalizer &amp; DSP panel" AutomationProperties.Name="Equalizer panel">
+                                <TextBlock x:Name="EqPanelBtnText" Text="EQ ▴"/>
+                            </Button>
                             <TextBlock x:Name="VolumeLabel" Text="Vol 75%" VerticalAlignment="Center"
                                        Foreground="#C4D4E0" FontSize="11" FontWeight="SemiBold" Margin="0,0,8,0" Cursor="Hand"
                                        MouseLeftButtonDown="MuteToggle_Click" ToolTip="Click to Mute/Unmute (M) · Drag up to 200% for VLC Overdrive Boost!"/>

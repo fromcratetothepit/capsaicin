@@ -1,0 +1,224 @@
+<UserControl x:Class="Capsaicin.DjPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:Capsaicin"
+             Background="{DynamicResource Panel}">
+    <Grid Margin="16,12,16,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*" MinHeight="150"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <DockPanel Grid.Row="0" Margin="0,0,0,8">
+            <Button DockPanel.Dock="Right" Content="✕ Exit DJ Mode" Padding="12,5" Margin="8,0,0,0" Click="Exit_Click"
+                    ToolTip="Stop the decks and go back to the normal player"/>
+            <Button DockPanel.Dock="Right" Content="⚙ AI DJ Settings" Padding="12,5" Click="AiSettings_Click"
+                    ToolTip="Connect your own ChatGPT, Gemini or Claude key so the AI can plan sets from your library"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="🎧 DJ MODE" FontSize="18" FontWeight="Black" Foreground="{DynamicResource Accent}"/>
+                <TextBlock x:Name="DeviceText" FontSize="11" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="12,3,0,0"/>
+            </StackPanel>
+        </DockPanel>
+
+        <!-- First-time hint -->
+        <Border x:Name="HintBox" Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1"
+                CornerRadius="9" Padding="12,8" Margin="0,0,0,8">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Got it" Padding="10,3" Click="DismissHint_Click" VerticalAlignment="Center"/>
+                <TextBlock TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center" Margin="0,0,10,0"
+                           Text="New to DJing? Drag songs from your library (left) onto Deck A or B, or double-click them (they go to the deck marked NEXT SONG LOADS HERE), then press ⚡ Auto Mix. Or press 🎲 Auto DJ and let Capsaicin pick and mix songs by itself. ✨ AI DJ lets your own ChatGPT, Gemini or Claude plan the whole set."/>
+            </DockPanel>
+        </Border>
+
+        <!-- Waveforms -->
+        <Grid Grid.Row="2" Margin="0,0,0,8">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="6"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <local:DjWaveformView x:Name="WaveA" Grid.Row="0" Tag="A" AllowDrop="True" DragOver="Deck_DragOver" Drop="Deck_Drop" EmptyText="Deck A: drag a song here, or double-click one in your library"/>
+            <local:DjWaveformView x:Name="WaveB" Grid.Row="2" Tag="B" AllowDrop="True" DragOver="Deck_DragOver" Drop="Deck_Drop" EmptyText="Deck B: drag a song here, or double-click one in your library"/>
+        </Grid>
+
+        <!-- Decks (side by side, or stacked on narrow screens: see Layout_SizeChanged) -->
+        <Grid x:Name="DecksGrid" Grid.Row="3" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="GapCol1" Width="10"/>
+                <ColumnDefinition x:Name="MixerCol" Width="0"/>
+                <ColumnDefinition x:Name="GapCol2" Width="0"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Deck A -->
+            <Border x:Name="DeckCardA" Grid.Column="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}"
+                    BorderThickness="1.2" CornerRadius="11" Padding="12,10" Tag="A" AllowDrop="True"
+                    MouseLeftButtonDown="DeckCard_Click" DragOver="Deck_DragOver" Drop="Deck_Drop">
+                <StackPanel>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="58" Height="58" CornerRadius="8" ClipToBounds="True" Background="#0F171F" Margin="0,0,10,0">
+                            <Image x:Name="CoverA" Stretch="UniformToFill"/>
+                        </Border>
+                        <Border x:Name="TargetBadgeA" DockPanel.Dock="Right" VerticalAlignment="Top" CornerRadius="9" Padding="9,3"
+                                Background="{DynamicResource AccentWarm}" Visibility="Collapsed"
+                                ToolTip="Double-clicked songs load onto this deck. Click the other deck to switch, or drag a song onto either deck.">
+                            <TextBlock Text="⬇ NEXT SONG LOADS HERE" FontSize="10" FontWeight="Bold" Foreground="#0B1015"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource Accent}" x:Name="OnAirA" Text="DECK A"/>
+                            <TextBlock x:Name="TitleA" Text="Empty" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="ArtistA" FontSize="11.5" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="InfoA" FontSize="11.5" FontFamily="{DynamicResource Numerals}" Foreground="#EAF1F6" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <WrapPanel Margin="0,8,0,4">
+                        <Button x:Name="PlayA" Content="▶ Play" Padding="12,4" Margin="0,0,6,4" Click="Play_Click" Tag="A"/>
+                        <Button Content="CUE" Padding="10,4" Margin="0,0,6,4" Click="Cue_Click" Tag="A"
+                                ToolTip="Stop and jump back to the cue point (the first beat). Right-click to set the cue point here."
+                                MouseRightButtonUp="SetCue_RightClick"/>
+                        <Button Content="SYNC" Padding="10,4" Margin="0,0,6,4" Click="Sync_Click" Tag="A"
+                                ToolTip="Match this deck's tempo (and beats) to the other deck"/>
+                        <Button Content="🎲 Pick next" Padding="10,4" Margin="0,0,6,4" Click="PickNext_Click" Tag="A"
+                                ToolTip="Find a song in your library that mixes well with the other deck"/>
+                    </WrapPanel>
+                    <Grid Margin="0,2,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="46"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="58"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="TEMPO" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="TempoA" Grid.Row="0" Grid.Column="1" Minimum="-16" Maximum="16" Value="0" Tag="A" ValueChanged="Tempo_Changed" MouseDoubleClick="ResetSlider_DoubleClick"
+                                ToolTip="Tempo (double-click to reset). Pitch moves with tempo, like a turntable."/>
+                        <TextBlock x:Name="TempoTextA" Grid.Row="0" Grid.Column="2" Text="0.0%" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="1" Text="HI" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="HiA" Grid.Row="1" Grid.Column="1" Minimum="-26" Maximum="6" Value="0" Tag="A" ValueChanged="Eq_Changed" MouseDoubleClick="ResetSlider_DoubleClick" ToolTip="Treble (double-click to reset)"/>
+                        <TextBlock x:Name="HiTextA" Grid.Row="1" Grid.Column="2" Text="0 dB" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="2" Text="MID" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="MidA" Grid.Row="2" Grid.Column="1" Minimum="-26" Maximum="6" Value="0" Tag="A" ValueChanged="Eq_Changed" MouseDoubleClick="ResetSlider_DoubleClick" ToolTip="Mids / vocals (double-click to reset)"/>
+                        <TextBlock x:Name="MidTextA" Grid.Row="2" Grid.Column="2" Text="0 dB" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="3" Text="LOW" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="LowA" Grid.Row="3" Grid.Column="1" Minimum="-26" Maximum="6" Value="0" Tag="A" ValueChanged="Eq_Changed" MouseDoubleClick="ResetSlider_DoubleClick" ToolTip="Bass (double-click to reset). Cut it on the incoming song, then swap."/>
+                        <TextBlock x:Name="LowTextA" Grid.Row="3" Grid.Column="2" Text="0 dB" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="4" Text="VOL" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="VolA" Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="1" Value="1" Tag="A" ValueChanged="Fader_Changed" ToolTip="Channel volume"/>
+                        <TextBlock x:Name="VolTextA" Grid.Row="4" Grid.Column="2" Text="100%" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- Deck B -->
+            <Border x:Name="DeckCardB" Grid.Column="4" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}"
+                    BorderThickness="1.2" CornerRadius="11" Padding="12,10" Tag="B" AllowDrop="True"
+                    MouseLeftButtonDown="DeckCard_Click" DragOver="Deck_DragOver" Drop="Deck_Drop">
+                <StackPanel>
+                    <DockPanel>
+                        <Border DockPanel.Dock="Left" Width="58" Height="58" CornerRadius="8" ClipToBounds="True" Background="#0F171F" Margin="0,0,10,0">
+                            <Image x:Name="CoverB" Stretch="UniformToFill"/>
+                        </Border>
+                        <Border x:Name="TargetBadgeB" DockPanel.Dock="Right" VerticalAlignment="Top" CornerRadius="9" Padding="9,3"
+                                Background="{DynamicResource AccentWarm}" Visibility="Collapsed"
+                                ToolTip="Double-clicked songs load onto this deck. Click the other deck to switch, or drag a song onto either deck.">
+                            <TextBlock Text="⬇ NEXT SONG LOADS HERE" FontSize="10" FontWeight="Bold" Foreground="#0B1015"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock FontSize="10.5" FontWeight="Bold" Foreground="{DynamicResource Accent}" x:Name="OnAirB" Text="DECK B"/>
+                            <TextBlock x:Name="TitleB" Text="Empty" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="ArtistB" FontSize="11.5" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="InfoB" FontSize="11.5" FontFamily="{DynamicResource Numerals}" Foreground="#EAF1F6" Margin="0,2,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <WrapPanel Margin="0,8,0,4">
+                        <Button x:Name="PlayB" Content="▶ Play" Padding="12,4" Margin="0,0,6,4" Click="Play_Click" Tag="B"/>
+                        <Button Content="CUE" Padding="10,4" Margin="0,0,6,4" Click="Cue_Click" Tag="B"
+                                ToolTip="Stop and jump back to the cue point (the first beat). Right-click to set the cue point here."
+                                MouseRightButtonUp="SetCue_RightClick"/>
+                        <Button Content="SYNC" Padding="10,4" Margin="0,0,6,4" Click="Sync_Click" Tag="B"
+                                ToolTip="Match this deck's tempo (and beats) to the other deck"/>
+                        <Button Content="🎲 Pick next" Padding="10,4" Margin="0,0,6,4" Click="PickNext_Click" Tag="B"
+                                ToolTip="Find a song in your library that mixes well with the other deck"/>
+                    </WrapPanel>
+                    <Grid Margin="0,2,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="46"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="58"/>
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock Grid.Row="0" Text="TEMPO" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="TempoB" Grid.Row="0" Grid.Column="1" Minimum="-16" Maximum="16" Value="0" Tag="B" ValueChanged="Tempo_Changed" MouseDoubleClick="ResetSlider_DoubleClick"
+                                ToolTip="Tempo (double-click to reset). Pitch moves with tempo, like a turntable."/>
+                        <TextBlock x:Name="TempoTextB" Grid.Row="0" Grid.Column="2" Text="0.0%" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="1" Text="HI" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="HiB" Grid.Row="1" Grid.Column="1" Minimum="-26" Maximum="6" Value="0" Tag="B" ValueChanged="Eq_Changed" MouseDoubleClick="ResetSlider_DoubleClick" ToolTip="Treble (double-click to reset)"/>
+                        <TextBlock x:Name="HiTextB" Grid.Row="1" Grid.Column="2" Text="0 dB" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="2" Text="MID" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="MidB" Grid.Row="2" Grid.Column="1" Minimum="-26" Maximum="6" Value="0" Tag="B" ValueChanged="Eq_Changed" MouseDoubleClick="ResetSlider_DoubleClick" ToolTip="Mids / vocals (double-click to reset)"/>
+                        <TextBlock x:Name="MidTextB" Grid.Row="2" Grid.Column="2" Text="0 dB" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="3" Text="LOW" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="LowB" Grid.Row="3" Grid.Column="1" Minimum="-26" Maximum="6" Value="0" Tag="B" ValueChanged="Eq_Changed" MouseDoubleClick="ResetSlider_DoubleClick" ToolTip="Bass (double-click to reset). Cut it on the incoming song, then swap."/>
+                        <TextBlock x:Name="LowTextB" Grid.Row="3" Grid.Column="2" Text="0 dB" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Row="4" Text="VOL" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                        <Slider x:Name="VolB" Grid.Row="4" Grid.Column="1" Minimum="0" Maximum="1" Value="1" Tag="B" ValueChanged="Fader_Changed" ToolTip="Channel volume"/>
+                        <TextBlock x:Name="VolTextB" Grid.Row="4" Grid.Column="2" Text="100%" FontSize="11" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+            <!-- Mixer -->
+            <Border x:Name="MixerCard" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="5" Margin="0,8,0,0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1.2"
+                    CornerRadius="11" Padding="12,10">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="A" FontWeight="Black" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <Slider x:Name="Crossfader" Grid.Column="1" Minimum="0" Maximum="1" Value="0" ValueChanged="Crossfader_Changed"
+                                MouseDoubleClick="CenterCrossfader_DoubleClick" ToolTip="Crossfader: left plays Deck A, right plays Deck B (double-click to centre)"/>
+                        <TextBlock Text="B" Grid.Column="2" FontWeight="Black" FontSize="14" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </Grid>
+                    <WrapPanel Margin="0,10,0,0" HorizontalAlignment="Center">
+                        <Button x:Name="AutoMixButton" Content="⚡ Auto Mix" Padding="16,6" Margin="4" FontWeight="Bold" Click="AutoMix_Click"
+                                ToolTip="Mix from the playing deck into the other one right now"/>
+                        <Button x:Name="AutoDjButton" Content="🎲 Auto DJ: Off" Padding="16,6" Margin="4" FontWeight="Bold" Click="AutoDj_Click"
+                                ToolTip="Capsaicin keeps picking songs from your library and mixing them by itself"/>
+                        <Button x:Name="AiDjButton" Content="✨ AI DJ" Padding="16,6" Margin="4" FontWeight="Bold" Click="AiDj_Click"
+                                ToolTip="Your AI (ChatGPT, Gemini or Claude) plans a set from your library; Capsaicin mixes it"/>
+                        <TextBox x:Name="VibeBox" Width="300" Margin="4" Padding="8,5" VerticalContentAlignment="Center"
+                                 ToolTip="Tell the AI what you want, e.g. &quot;90s alt rock, build up the energy&quot; or &quot;chill Sunday morning&quot;"/>
+                    </WrapPanel>
+                    <TextBlock x:Name="StatusText" Margin="0,8,0,0" FontSize="12" TextWrapping="Wrap" HorizontalAlignment="Center" TextAlignment="Center"
+                               Foreground="{DynamicResource Muted}" Text="Load a song on each deck, then hit ⚡ Auto Mix."/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <TextBlock x:Name="QueueText" Grid.Row="5" Margin="2,8,2,0" FontSize="11.5" TextWrapping="Wrap" Foreground="{DynamicResource Muted}"/>
+    </Grid>
+</UserControl>

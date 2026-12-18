@@ -32,6 +32,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Build-Installer.p
 
 The installer is written to `dist\Capsaicin-Setup.exe`.
 
+Shortcuts (double-click in the project folder):
+
+- `Build.cmd` builds once, then installs the new build and restarts Capsaicin.
+- `Watch.cmd` stays open and rebuilds + installs a few seconds after any source file changes.
+
+Both run `tools\Build-Capsaicin.ps1`.
+
 ## Notes
 
 - Capsaicin is unsigned, so Windows SmartScreen may warn on first launch.

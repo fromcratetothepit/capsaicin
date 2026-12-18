@@ -13,6 +13,8 @@ public sealed class SavedLibraryState
     public Dictionary<string, int> PlayCounts { get; set; } = new();
     public Dictionary<string, double> ResumePositionsSeconds { get; set; } = new();
     public List<string> RecentPaths { get; set; } = new();
+    public Dictionary<string, string> ArtistAliases { get; set; } = new();
+    public Dictionary<string, string> TagArtists { get; set; } = new();
     public Dictionary<string, string> SavedStreams { get; set; } = new();
     public Dictionary<string, List<string>> CustomPlaylists { get; set; } = new();
     public double Volume { get; set; } = 75;
@@ -189,6 +191,8 @@ internal static class LibraryStore
 
     private static readonly string StoreFilePath = Path.Combine(StoreDirectory, "library.json");
 
+    private static readonly string BackupFilePath = Path.Combine(StoreDirectory, "library.backup.json");
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = false
@@ -207,6 +211,34 @@ internal static class LibraryStore
         catch
         {
             return new SavedLibraryState();
+        }
+    }
+
+    /// <summary>Synchronous save, for when the app is about to exit.</summary>
+    public static void Save(SavedLibraryState state)
+    {
+        try
+        {
+            Directory.CreateDirectory(StoreDirectory);
+            var tempFile = StoreFilePath + ".tmp";
+            File.WriteAllText(tempFile, JsonSerializer.Serialize(state, JsonOptions));
+            File.Move(tempFile, StoreFilePath, overwrite: true);
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>Copies library.json to library.backup.json (called after a library with songs loads fine).</summary>
+    public static void BackupCurrent()
+    {
+        try
+        {
+            if (File.Exists(StoreFilePath))
+                File.Copy(StoreFilePath, BackupFilePath, overwrite: true);
+        }
+        catch
+        {
         }
     }
 

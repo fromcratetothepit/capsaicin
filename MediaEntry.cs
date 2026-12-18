@@ -22,6 +22,18 @@ public sealed record MediaEntry : INotifyPropertyChanged
     /// <summary>Channel group for Live TV / IPTV entries (e.g. "News"). Empty for everything else.</summary>
     public string Group { get; init; } = "";
 
+    /// <summary>Poster / cover image link for Jellyfin items (shown in the poster grid). Empty for everything else.</summary>
+    public string PosterUrl { get; init; } = "";
+
+    /// <summary>Release year for Jellyfin items, e.g. "1990". Empty when unknown.</summary>
+    public string Year { get; init; } = "";
+
+    /// <summary>Poster image for the Jellyfin poster grid, downloaded on first use (PosterCache). No backing field, so record equality is unchanged.</summary>
+    public System.Windows.Media.ImageSource? Poster => PosterCache.Get(PosterUrl);
+
+    /// <summary>Title for poster cards: the Jellyfin "☁ " marker removed.</summary>
+    public string PosterTitle => Title.StartsWith("☁") ? Title.TrimStart('☁').Trim() : DisplayTitle;
+
     public MediaEntry(string title, string source, bool isRemote = false)
     {
         Title = title;
@@ -99,12 +111,31 @@ public sealed record MediaEntry : INotifyPropertyChanged
 
     public string DisplayTitle => ArtistSeparator < 0 ? WithoutNumber : WithoutNumber[(ArtistSeparator + 3)..].Trim();
 
-    public string DisplayArtist
+    /// <summary>
+    /// "Show this artist as…" names chosen with Merge / Rename Artist (saved in library.json as ArtistAliases).
+    /// Key: the artist name worked out from folders/file names. Value: the name to show and group under.
+    /// </summary>
+    internal static Dictionary<string, string> ArtistAliases { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    internal static string ResolveArtist(string name) =>
+        !string.IsNullOrEmpty(name) && ArtistAliases.TryGetValue(name, out var shown) ? shown : name;
+
+    public string DisplayArtist => IsRemote ? RawDisplayArtist : ResolveArtist(RawDisplayArtist);
+
+    /// <summary>
+    /// The file's Album Artist tag, when known (Refresh from Tags, or saved in the tag editor).
+    /// When set, it decides the artist instead of the folder / file name.
+    /// </summary>
+    public string TagArtist { get; internal set; } = "";
+
+    private string RawDisplayArtist
     {
         get
         {
             if (IsRemote && Group.Length > 0)
                 return Group;
+            if (!IsRemote && TagArtist.Length > 0)
+                return TagArtist;
             if (ArtistSeparator >= 0)
             {
                 string candidate = WithoutNumber[..ArtistSeparator].Trim();

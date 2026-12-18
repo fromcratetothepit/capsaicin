@@ -12,4 +12,5 @@ Read `CLAUDE.md` in this folder before making any changes.
    dotnet publish -c Release -r win-x64 -o "bin\preview-premium-0.2-win-x64"
    powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Build-Installer.ps1"
    ```
+   Or the user runs `Build.cmd` / keeps `Watch.cmd` open, which does both (and installs) automatically.
 6. **Back up to GitHub:** `git add .`, then `git commit -m "..."`, then `git push`.

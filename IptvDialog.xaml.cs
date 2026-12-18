@@ -14,6 +14,7 @@ public partial class IptvDialog : Window
     public string XtreamUser => XtreamUserBox.Text.Trim();
     public string XtreamPassword => XtreamPasswordBox.Password;
     public bool IncludeMovies => IncludeMoviesBox.IsChecked == true;
+    public bool Remember => RememberBox.IsChecked == true;
 
     /// <summary>An M3U source wins when both are filled in.</summary>
     public bool UseXtream => string.IsNullOrWhiteSpace(M3uSource);
@@ -24,6 +25,23 @@ public partial class IptvDialog : Window
         M3uBox.Text = lastM3u;
         XtreamServerBox.Text = lastServer;
         XtreamUserBox.Text = lastUser;
+
+        // A remembered source (IptvSourceStore) fills in anything this session hasn't.
+        var saved = IptvSourceStore.Load();
+        if (saved != null)
+        {
+            RememberBox.IsChecked = true;
+            IncludeMoviesBox.IsChecked = saved.IncludeMovies;
+            if (M3uBox.Text.Length == 0 && XtreamServerBox.Text.Length == 0)
+            {
+                M3uBox.Text = saved.M3uSource;
+                XtreamServerBox.Text = saved.XtreamServer;
+                XtreamUserBox.Text = saved.XtreamUser;
+            }
+            if (string.Equals(XtreamServerBox.Text.Trim(), saved.XtreamServer, StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(XtreamUserBox.Text.Trim(), saved.XtreamUser, StringComparison.Ordinal))
+                XtreamPasswordBox.Password = IptvSourceStore.GetPassword(saved);
+        }
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)

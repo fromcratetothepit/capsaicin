@@ -1,7 +1,7 @@
 <Window x:Class="Capsaicin.IptvDialog"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Add Live TV (M3U / Xtream)" Height="505" Width="500"
+        Title="Add Live TV (M3U / Xtream)" Height="560" Width="500"
         WindowStartupLocation="CenterOwner"
         Background="#0B1015" Foreground="#EAF1F6"
         FontFamily="Segoe UI Variable Display, Segoe UI"
@@ -44,10 +44,12 @@
                 </StackPanel>
             </Grid>
             <CheckBox x:Name="IncludeMoviesBox" Content="Also load movies (VOD) — can be a very long list" Foreground="#EAF1F6" FontSize="11.5" Margin="0,10,0,0"/>
+            <CheckBox x:Name="RememberBox" Content="Remember this and reload my channels when Capsaicin starts" Foreground="#EAF1F6" FontSize="11.5" Margin="0,8,0,0"
+                      ToolTip="Saves the playlist or login on this PC. An Xtream password is encrypted so only your Windows account can read it. Untick to forget it."/>
 
             <Button Content="Load Channels →" Padding="12,8" Margin="0,16,0,0" Click="Connect_Click"/>
             <TextBlock FontSize="10.5" Foreground="{StaticResource Muted}" Margin="0,8,0,0" TextWrapping="Wrap"
-                       Text="Capsaicin is only a player and doesn't come with any channels. Use a playlist or login from your own provider. Your Xtream password is kept in memory only and never saved to disk."/>
+                       Text="Capsaicin is only a player and doesn't come with any channels. Use a playlist or login from your own provider. Your Xtream password stays in memory only, unless you tick Remember: then it is saved encrypted for your Windows account."/>
         </StackPanel>
     </Border>
 </Window>

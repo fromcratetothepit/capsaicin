@@ -40,9 +40,12 @@ The app was once called "Strugglz Media". That name only survives in migration c
 - `NetworkCastEngine.cs`: SSDP discovery and UPnP/DLNA casting with an embedded HTTP server.
 - `CdRipperEngine.cs`, `CdRipperWindow.xaml(.cs)`: bit-for-bit CD ripper with CRC verification.
 - `JellyfinClient.cs`, `JellyfinDialog.xaml(.cs)`: Jellyfin connector. The API key is held in memory only and never written to disk.
+- `MainWindow.Posters.cs`, `PosterCache.cs`: the Jellyfin poster grid. `ApplyMediaListLayout` swaps `MediaList` to the `PosterCard*` templates (MainWindow.xaml resources) while the Jellyfin filter is on. `MediaEntry.Poster` has no backing field on purpose: `MediaEntry` is a record, and a cached field would change its equality.
 - `PhoneRemoteServer.cs`: phone remote served over the local network.
+- DJ mode: `MainWindow.Dj.cs` hosts `DjPanel` over the stage (same grid cell as `HomePanel`, ZIndex 45) and stops the normal player; `LoadAndPlay` exits DJ mode. `DjEngine.cs`: two `DjDeck`s (whole track as 44.1 kHz stereo shorts, varispeed by interpolation, RBJ 3-band EQ that keeps filter state, echo, beat-synced armed starts) mixed through its own WASAPI Shared output. `DjAnalysis.cs`: BPM / beat grid / intro / outro detection and `DjTrackCache` (`dj-analysis.json`). `DjPanel.xaml.cs`: deck UI, Auto Mix transitions (blend / echo / cut), Auto DJ and the AI queue. `DjAiPlanner.cs` + `DjAiSettingsWindow.cs`: bring-your-own-key AI set planning (OpenAI, Gemini, Claude); keys via `Dpapi.cs`. DJ mode is never labelled bit-perfect.
+- `MainWindow.Nav.cs`: decluttered layout: the ＋ Add menu (`AddSources_Click`), the header ⋯ menu (`HeaderMore_Click`), sidebar navigation (`Nav*_Click`, `UpdateNavStyles`) and the EQ panel toggle (`ApplyEqPanelState`; `BottomMetersRow` is 0 unless open). The old header pills and source buttons are collapsed, not deleted: code still sets their text.
 - `MainWindow.Home.cs`: the Axon-style home screen (`HomePanel`) shown on the idle stage. It follows `VideoPlaceholderPanel` visibility (deferred, and only while `playingEntry` is null) and hides `PotVlcDeck` while up. Rows: Jump Back In (`recentPaths`, saved as `RecentPaths`), Heavy Rotation, Rediscover, Radio & Live TV.
-- `IptvClient.cs`, `IptvDialog.xaml(.cs)`, `MainWindow.Iptv.cs`: Live TV from M3U playlists and Xtream Codes. Entries are remote `MediaEntry`s whose titles start with 📺 (live TV), 📻 (radio) or 🎬 (movie); `MediaEntry.Group` holds the channel group. Kept in memory only (Xtream URLs contain the password). Capsaicin ships no channels.
+- `IptvClient.cs`, `IptvDialog.xaml(.cs)`, `MainWindow.Iptv.cs`: Live TV from M3U playlists and Xtream Codes. Entries are remote `MediaEntry`s whose titles start with 📺 (live TV), 📻 (radio) or 🎬 (movie); `MediaEntry.Group` holds the channel group. Channel lists are kept in memory only (Xtream URLs contain the password). If the user ticks Remember, `IptvSourceStore.cs` saves the source to `livetv.json` with the Xtream password DPAPI-encrypted (CurrentUser), and `RestoreRememberedIptvAsync` reloads it quietly at startup. Capsaicin ships no channels.
 - `installer\SetupProgram.cs`: one exe that acts as the installer, uninstaller and silent updater. It's compiled with the .NET Framework `csc.exe`, so it must stay **C# 5 compatible** (no string interpolation, no `?.`).
 - `installer\Build-Installer.ps1`: packs the published app into `dist\Capsaicin-Setup.exe` and `dist\Uninstall-Capsaicin.exe`.
 
@@ -53,6 +56,8 @@ The app was once called "Strugglz Media". That name only survives in migration c
 dotnet publish -c Release -r win-x64 -o "bin\preview-premium-0.2-win-x64"
 powershell -NoProfile -ExecutionPolicy Bypass -File "installer\Build-Installer.ps1"
 ```
+Or double-click `Build.cmd` (build + install once) or `Watch.cmd` (auto-rebuild and install whenever a `.cs`, `.xaml`, `.csproj` or installer file changes). Both run `tools\Build-Capsaicin.ps1`.
+
 In the app, **Check Update** applies the newest `dist\Capsaicin-Setup.exe` with `--silent-update`. Moving updates to GitHub Releases is planned.
 
 ---

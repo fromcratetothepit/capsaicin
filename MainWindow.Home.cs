@@ -33,6 +33,7 @@ public partial class MainWindow
     private readonly List<string> recentPaths = new();
     private bool homeHooked;
     private bool homeUpdateQueued;
+    private bool homeRequested; // Home clicked in the sidebar: show it even while something plays
 
     private void InitializeHome()
     {
@@ -72,19 +73,28 @@ public partial class MainWindow
     /// <summary>The home screen takes the empty-stage slot, unless the library is empty (then the logo shows).</summary>
     private void UpdateHomeVisibility()
     {
+        bool albumBrowserOpen = AlbumBrowserPanel.Visibility == Visibility.Visible;
+        if (albumBrowserOpen) homeRequested = false;
+
         bool stageIdle = playingEntry is null &&
                          VideoPlaceholderPanel.Visibility == Visibility.Visible &&
-                         AlbumBrowserPanel.Visibility != Visibility.Visible;
+                         !albumBrowserOpen;
 
         bool show = false;
-        if (stageIdle)
+        if (stageIdle || homeRequested)
         {
             RefreshHome();
-            show = HomeRows.Items.Count > 0;
+            show = HomeRows.Items.Count > 0 || homeRequested;
         }
 
         HomePanel.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-        PotVlcDeck.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
+        // Speed / Loop / Frame Step / Subtitles / Aspect / Theater only make sense for video on this PC.
+        bool videoOnScreen = playingEntry is not null && !usingEqEngine && !usingNetworkCast && VideoSurface.HasVideo;
+        PotVlcDeck.Visibility = !show && videoOnScreen ? Visibility.Visible : Visibility.Collapsed;
+        // The empty-stage logo sits above the home screen in the stage grid; hide it while home is up.
+        // (Opacity, not Visibility: the placeholder's Visibility is what tells us the stage is idle.)
+        VideoPlaceholderPanel.Opacity = show ? 0 : 1;
+        UpdateNavStyles();
     }
 
     private void RefreshHomeIfVisible()
@@ -178,7 +188,7 @@ public partial class MainWindow
         int localTracks = entriesByPath.Count;
         int stationCount = allEntries.Count(e => e.IsRemote && !IsJellyfinEntry(e));
         HomeSummary.Text = $"{localTracks:N0} tracks · {allAlbums.Count:N0} albums" +
-                           (stationCount > 0 ? $" · {stationCount:N0} stations & channels" : "");
+                           (stationCount == 1 ? " · 1 station" : stationCount > 1 ? $" · {stationCount:N0} stations & channels" : "");
     }
 
     private static string StationGlyph(MediaEntry e) =>
@@ -203,6 +213,7 @@ public partial class MainWindow
     private void HomeTile_Click(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.DataContext is not HomeTile tile) return;
+        LeaveHome(); // show what you picked
 
         if (tile.Album is { Tracks.Count: > 0 } album)
         {
@@ -219,6 +230,7 @@ public partial class MainWindow
     {
         var pool = allEntries.Where(x => !x.IsRemote && !IsVideoEntry(x)).ToList();
         if (pool.Count == 0) return;
+        LeaveHome();
         if (!isShuffle) Shuffle_Click(sender, e);
         LoadAndPlay(pool[Random.Shared.Next(pool.Count)]);
     }
